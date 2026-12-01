@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.HBZHSN/logram",
+  "title": "LogRAM",
+  "description": "In-memory SIMD log search and bounded line reader for multi-GB log files (UTF-8/GBK).",
+  "version": "1.5.0",
+  "websiteUrl": "https://hbzhsn.github.io/LogRAM/mcp/",
+  "repository": {
+    "url": "https://github.com/HBZHSN/LogRAM",
+    "source": "github",
+    "subfolder": "LogRAM-mcp"
+  },
+  "packages": [
+    {
+      "registryType": "nuget",
+      "registryBaseUrl": "https://api.nuget.org",
+      "identifier": "LogRAM.Mcp",
+      "version": "1.5.0",
+      "runtimeHint": "dnx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

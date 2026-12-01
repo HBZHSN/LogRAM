@@ -1,13 +1,31 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>1.5.0</Version>
+
+    <!-- NuGet .NET Tool + Official MCP Server package metadata -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>logram-mcp</ToolCommandName>
+    <PackageId>LogRAM.Mcp</PackageId>
+    <PackageType>DotnetTool;McpServer</PackageType>
+    <Authors>HBZHSN</Authors>
+    <Description>Read-only in-memory SIMD MCP server for searching and reading multi-GB log files (UTF-8/GBK) with OR/AND/NOT, regex, line ranges, context lines, and persistent RAM caching.</Description>
+    <PackageTags>mcp;mcp-server;log-viewer;log-analyzer;large-files;simd;in-memory;ai-agents;dotnet-tool</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://hbzhsn.github.io/LogRAM/mcp/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/HBZHSN/LogRAM</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\LogRAM.Core\LogRAM.Core.csproj" />
+    <None Include=".mcp\server.json" Pack="true" PackagePath=".mcp\" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>
