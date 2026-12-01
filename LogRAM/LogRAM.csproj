@@ -16,7 +16,7 @@
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
     <ProjectReference Include="../LogRAM.Core/LogRAM.Core.csproj" />
-    <Compile Remove="Localization.cs;LogFileDocument.cs;LogQuery.cs;AdvancedSearchQuery.cs;LogLine.cs;LogPage.cs;LogSearchResult.cs;LogSearchProgress.cs;LogSearchSummary.cs;LogTextEncoding.cs;SshConfig.cs;SshSession.cs;SshLogDocument.cs" />
+    <Compile Remove="Localization.cs;LogFileDocument.cs;LogQuery.cs;AdvancedSearchQuery.cs;LogLine.cs;LogPage.cs;LogSearchResult.cs;LogSearchProgress.cs;LogSearchSummary.cs;LogTextEncoding.cs;SshConfig.cs;SshSession.cs;SshLogDocument.cs;CliOptions.cs;CliRunner.cs;SshSelfTest.cs" />
   </ItemGroup>
 
   <ItemGroup>

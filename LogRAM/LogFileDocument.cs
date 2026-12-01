@@ -120,19 +120,22 @@ public sealed class LogFileDocument : ILogDocument
     {
         const long fallback = 2L * 1024L * 1024L * 1024L;
 
-        try
+        if (OperatingSystem.IsWindows())
         {
-            var status = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-            if (GlobalMemoryStatusEx(ref status) && status.ullAvailPhys > 0)
+            try
             {
-                return (long)status.ullAvailPhys;
+                var status = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+                if (GlobalMemoryStatusEx(ref status) && status.ullAvailPhys > 0)
+                {
+                    return (long)status.ullAvailPhys;
+                }
             }
-        }
-        catch (DllNotFoundException)
-        {
-        }
-        catch (EntryPointNotFoundException)
-        {
+            catch (DllNotFoundException)
+            {
+            }
+            catch (EntryPointNotFoundException)
+            {
+            }
         }
 
         var available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;

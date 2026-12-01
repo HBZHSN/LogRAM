@@ -188,7 +188,11 @@ public static class CliRunner
 
     private static void AttachToConsole()
     {
-        AttachConsole(AttachParentProcess);
+        if (OperatingSystem.IsWindows())
+        {
+            AttachConsole(AttachParentProcess);
+        }
+
         var encoding = Console.OutputEncoding.CodePage == Encoding.UTF8.CodePage
             ? new UTF8Encoding(false)
             : Console.OutputEncoding;

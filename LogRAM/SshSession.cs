@@ -94,7 +94,7 @@ internal sealed class SshSession : IDisposable
     {
         if (string.IsNullOrWhiteSpace(host) || host.StartsWith('-') || host.IndexOfAny([' ', '\t', '\r', '\n', '\0']) >= 0)
             throw new ArgumentException(Loc.S.SshInvalidHost);
-        var startInfo = new ProcessStartInfo("ssh.exe");
+        var startInfo = new ProcessStartInfo(OperatingSystem.IsWindows() ? "ssh.exe" : "ssh");
         foreach (var argument in new[] { "-T", "-F", System.IO.Path.GetFullPath(configPath),
                      "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
                      "-o", "ServerAliveCountMax=2", "--", host,

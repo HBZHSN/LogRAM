@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <Version>1.5.0</Version>
   </PropertyGroup>
@@ -18,8 +18,12 @@
     <Compile Include="../LogRAM/SshConfig.cs" Link="SshConfig.cs" />
     <Compile Include="../LogRAM/SshSession.cs" Link="SshSession.cs" />
     <Compile Include="../LogRAM/SshLogDocument.cs" Link="SshLogDocument.cs" />
+    <Compile Include="../LogRAM/CliOptions.cs" Link="CliOptions.cs" />
+    <Compile Include="../LogRAM/CliRunner.cs" Link="CliRunner.cs" />
+    <Compile Include="../LogRAM/SshSelfTest.cs" Link="SshSelfTest.cs" />
     <EmbeddedResource Include="../LogRAM/Remote/ssh_agent.py" LogicalName="LogRAM.ssh_agent.py" />
     <InternalsVisibleTo Include="LogRAM" />
+    <InternalsVisibleTo Include="LogRAM-cli" />
     <InternalsVisibleTo Include="LogRAM.Npp.Viewer" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
