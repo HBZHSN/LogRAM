@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: HBZHSN.LogRAM
+PackageVersion: 1.5.0
+PackageLocale: en-US
+Publisher: HBZHSN
+PublisherUrl: https://github.com/HBZHSN
+PublisherSupportUrl: https://github.com/HBZHSN/LogRAM/issues
+Author: HBZHSN
+PackageName: LogRAM
+PackageUrl: https://hbzhsn.github.io/LogRAM/
+License: MIT
+LicenseUrl: https://github.com/HBZHSN/LogRAM/blob/master/LICENSE
+Copyright: Copyright (c) HBZHSN
+ShortDescription: Free, open-source large log file viewer for Windows with in-memory SIMD search, live tail, and SSH remote log browsing.
+Description: |-
+  LogRAM loads multi-gigabyte log files into RAM and searches them with byte-level SIMD instructions, multi-core parallelism, and virtualized rendering.
+  Supports plain text, regex, include/exclude queries, result line pinning, secondary Ctrl+F find inside results, UTF-8/GBK encodings, live tail, and zero-install remote Linux log viewing over SSH.
+Moniker: logram
+Tags:
+- log-viewer
+- log-analyzer
+- large-files
+- simd
+- regex
+- tail
+- ssh
+- developer-tools
+- open-source
+ReleaseNotes: |-
+  - Pin search result lines to a right-hand chronological timeline pane across searches (local and SSH).
+  - Secondary Ctrl+F floating find bar inside search results with dual right-pane tabs.
+  - Fixed case-insensitive advanced search with digits/symbols and WPF TextBox input padding.
+  - Companion Notepad++ plugin 1.5.0, CLI, and stdio MCP server also available on GitHub Releases.
+ReleaseNotesUrl: https://github.com/HBZHSN/LogRAM/releases/tag/1.5.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

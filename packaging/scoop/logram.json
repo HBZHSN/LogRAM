@@ -1,0 +1,54 @@
+{
+    "version": "1.5.0",
+    "description": "Free, open-source large log file viewer for Windows with in-memory SIMD search, live tail, SSH remote logs, CLI, and MCP server.",
+    "homepage": "https://hbzhsn.github.io/LogRAM/",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": [
+                "https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64.exe#/LogRAM.exe",
+                "https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-cli.exe",
+                "https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe"
+            ],
+            "hash": [
+                "2ccba8e99e6b42e54b48ac66368a5e3e02b7b2233e5ab2d6ef6873dbd0762266",
+                "1afaba25f486c37fe27144a62115a853a8eda95607afe26897277869395cbaa7",
+                "0ab7cf1c6894011774d2d9c7a87a7ff2cdbcd248f07b1ffe48b8f2e1896d8ef6"
+            ]
+        }
+    },
+    "bin": [
+        [
+            "LogRAM.exe",
+            "logram"
+        ],
+        [
+            "LogRAM-cli.exe",
+            "logram-cli"
+        ],
+        [
+            "LogRAM-mcp.exe",
+            "logram-mcp"
+        ]
+    ],
+    "shortcuts": [
+        [
+            "LogRAM.exe",
+            "LogRAM"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/HBZHSN/LogRAM"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": [
+                    "https://github.com/HBZHSN/LogRAM/releases/download/$version/LogRAM-win-x64.exe#/LogRAM.exe",
+                    "https://github.com/HBZHSN/LogRAM/releases/download/$version/LogRAM-cli.exe",
+                    "https://github.com/HBZHSN/LogRAM/releases/download/$version/LogRAM-mcp.exe"
+                ]
+            }
+        }
+    }
+}

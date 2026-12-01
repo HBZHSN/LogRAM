@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+
+PackageIdentifier: HBZHSN.LogRAM
+PackageVersion: 1.5.0
+PackageLocale: zh-CN
+Publisher: HBZHSN
+PublisherUrl: https://github.com/HBZHSN
+PublisherSupportUrl: https://github.com/HBZHSN/LogRAM/issues
+Author: HBZHSN
+PackageName: LogRAM
+PackageUrl: https://hbzhsn.github.io/LogRAM/zh/
+License: MIT
+LicenseUrl: https://github.com/HBZHSN/LogRAM/blob/master/LICENSE
+ShortDescription: 免费开源的 Windows 大文件日志查看与搜索引擎，支持全内存 SIMD 检索、实时跟随与 SSH 远程日志浏览。
+Description: |-
+  LogRAM 将数 GB 级本地日志加载到内存，借助字节级 SIMD 指令、多核并行扫描与虚拟化渲染实现毫秒级反复检索。
+  支持纯文本、正则、包含/排除组合查询、搜索结果行号固定、结果区内 Ctrl+F 二次查找、UTF-8/GBK 编码、实时跟随以及免部署的 SSH 远程 Linux 日志浏览。
+Tags:
+- 日志查看器
+- 大文件日志
+- log-viewer
+- simd
+- regex
+- ssh
+ReleaseNotesUrl: https://github.com/HBZHSN/LogRAM/releases/tag/1.5.0
+ManifestType: locale
+ManifestVersion: 1.6.0
