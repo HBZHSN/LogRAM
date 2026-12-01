@@ -60,3 +60,23 @@
 | `scripts/test-npp.ps1`（便携版 NPP 8.9.8.1 x64 `-AutoLog` / x86 `-AutoLog -Dark`） | 均从 `1.5.0-*-plugin-admin.zip` 解压后通过实机加载、自动接管、编码菜单、搜索、实时追加、跳转、多标签、导出、缩放、重启与退出检查。 |
 
 - 待验证项：真实远程 OpenSSH 主机端到端联调本次未执行，按 [复验步骤](TEST_STYLE.md#界面与真实环境) 安排。
+
+### T-003
+
+执行项目可见性 P0 优化（日期：2026-12-01）。
+
+| 工作 | 状态 | 依据 |
+| --- | --- | --- |
+| 更新 GitHub 仓库 Description 与 20 个精准 Topics | 已完成 | `gh repo edit` / `PUT repos/HBZHSN/LogRAM/topics` 实测生效 |
+| 同步 Notepad++ 官方插件列表收录状态（PR #1220 & PR #1301）并置顶 Plugins Admin 入口 | 已完成 | [README.md](../README.md) · [README.zh-CN.md](../README.zh-CN.md) · [插件说明](../LogRAM.Npp/README.md) |
+| 将英文升为默认 `README.md`，中文迁至 `README.zh-CN.md`，补齐徽章、3 GB 实测摘要、竞品对比与 FAQ | 已完成 | [README.md](../README.md) · [README.zh-CN.md](../README.zh-CN.md) |
+| 迁移全仓库中文文档至 `README.zh-CN.md` 锚点并移除旧版 `README.en.md`、`dark.png`、`light.png` | 已完成 | [维护指南](../AGENTS.md) · `docs/` |
+| 生成 1280×640 GitHub Social Preview 卡片 | 已生成（待网页上传） | [social-preview.png](images/social-preview.png) |
+
+#### 本次复验（T-003）
+
+2026-12-01 在 Windows 环境执行，使用 `gh` CLI 与 Python 3.14.3（Pillow 12.2.0）：
+
+- `gh repo view HBZHSN/LogRAM --json description,repositoryTopics,usesCustomOpenGraphImage`：确认新 Description 与 20/20 Topics 已生效。
+- 全仓库 Markdown 相对链接、图片路径与标题锚点脚本校验通过（核对 21 份 Markdown、236 个相对链接与 10 处 HTML 图片，0 断链、0 失效锚点）。
+- 待完成项：GitHub 官方 API 不支持直接上传自定义 Social Preview，需在仓库网页 `Settings → General → Social preview` 手动上传 `docs/images/social-preview.png`。
