@@ -2,13 +2,15 @@
 
 只读大日志查看插件，复用 LogRAM 的内存、字节级 SIMD、多核搜索引擎。
 
-当前发布版本：**1.5.0**。[下载发行包](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) · [项目首页](../README.md) · [验证记录](VALIDATION.md)
+当前发布版本：**1.5.0**。[下载发行包](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) · [English README](../README.md) · [中文首页](../README.zh-CN.md) · [验证记录](VALIDATION.md)
 
-需要 Notepad++ **8.9.8.1 或更高版本**。提供 x64 / x86 自包含包；数 GB 日志建议使用 x64。已合入官方插件列表（[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220)），1.5.0 更新在列表同步前也可手动安装。
+需要 Notepad++ **8.9.8.1 或更高版本**。提供 x64 / x86 自包含包；数 GB 日志建议使用 x64。已正式收录至 Notepad++ 官方插件列表（[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 初始收录，[PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) 已于 2026-11-25 同步至 **1.5.0**），可直接通过 **Plugins → Plugins Admin** 搜索 `LogRAM` 安装，或使用下方手动包安装。
 
 ## 安装
 
-关闭 Notepad++，将发布包里的整个 `LogRAM.Npp` 文件夹复制到 NPP 的 `plugins` 目录：
+**推荐（Plugins Admin）：** 打开 Notepad++ → **插件（Plugins）→ 插件管理（Plugins Admin...）** → 搜索 **`LogRAM`** → 勾选并点击安装（如本机当前 NPP 自带列表尚未同步到 1.5.0，可用下方手动包立即升级）。
+
+**手动安装：** 关闭 Notepad++，将发布包里的整个 `LogRAM.Npp` 文件夹复制到 NPP 的 `plugins` 目录：
 
 ```text
 Notepad++/

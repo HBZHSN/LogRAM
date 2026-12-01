@@ -1,0 +1,310 @@
+<div align="center">
+
+<img src="LogRAM.png" alt="LogRAM 图标" width="128" />
+
+# LogRAM — Windows 高性能大文件日志查看与分析工具
+
+**免费开源的 Windows 数 GB 级日志查看与搜索引擎** — 全内存 SIMD / 多核高速检索、实时跟随、SSH 远程 Linux 日志、Notepad++ 官方列表插件、CLI 命令行与 AI Agent MCP 服务。
+
+[English](README.md) | 简体中文
+
+[![最新版本](https://img.shields.io/github/v/release/HBZHSN/LogRAM?label=Release&color=2563EB)](https://github.com/HBZHSN/LogRAM/releases/latest)
+[![Notepad++ Plugins Admin](https://img.shields.io/badge/Notepad%2B%2B-Plugins%20Admin%201.5.0-16A34A?logo=notepad%2B%2B&logoColor=white)](#notepad-大文件日志插件)
+[![总下载量](https://img.shields.io/github/downloads/HBZHSN/LogRAM/total?label=Downloads&color=0EA5E9)](https://github.com/HBZHSN/LogRAM/releases)
+[![平台](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)](#系统要求)
+[![MCP 服务](https://img.shields.io/badge/MCP-stdio%20Server-7C3AED)](#mcp-服务)
+[![许可证: MIT](https://img.shields.io/github/license/HBZHSN/LogRAM?color=64748B)](LICENSE)
+
+</div>
+
+**LogRAM**（`HBZHSN/LogRAM`）将本地日志完整加载到内存，通过字节级 SIMD 指令、多核并行扫描与虚拟化渲染处理普通文本编辑器难以打开的数 GB 日志。它提供 **四种使用入口并共用同一套搜索引擎**：**Notepad++ 插件**（已收录至官方 Plugins Admin 列表）、**免安装独立 GUI**、**CLI 命令行工具** 以及 **面向 AI Agent 的内存缓存 stdio MCP 服务**。
+
+最新发布：[LogRAM 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/1.5.0) · [Notepad++ 插件 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) · Notepad++ 官方插件列表：[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 与 [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301)（均已合并）。
+
+| 使用方式 | 适合的场景 | 快速入口 |
+| --- | --- | --- |
+| **Notepad++ 插件** | 在 NPP 中直接打开数 GB `.log`、无卡顿筛选并查看上下文 | [Plugins Admin 安装](#notepad-大文件日志插件) |
+| **独立 GUI** | 多标签查日志、行号固定时间线、实时跟随与 SSH 远程浏览 | [下载](#安装与下载) · [GUI 使用](#gui-使用) |
+| **CLI（`LogRAM-cli`）** | 终端查询、组合过滤、结果计数与 JSON 自动化输出 | [命令行](#命令行) |
+| **MCP（`LogRAM-mcp`）** | AI Coding Agent 反复搜索数 GB 日志并按行精准读取 | [MCP 服务](#mcp-服务) |
+
+<div align="center">
+
+<img src="docs/images/gui-light.png" alt="独立 GUI 浅色主题：原文、搜索条件与结果上下文" width="49%" />
+<img src="docs/images/gui-dark.png" alt="独立 GUI 深色主题：同一演示日志的搜索结果与固定行" width="49%" />
+
+</div>
+
+## 为什么选择 LogRAM？
+
+- **为数 GB 日志的「反复交互排查」而生**：文件载入内存并建立行索引后，后续每一次关键词、正则或包含/排除组合搜索都在内存中借助 SIMD 与多核并行完成，通常在数十毫秒内返回，无需反复读盘。
+- **深度融入 Notepad++ 且不拖垮宿主内存**：打开 `.log` / `.LOG` 时在宿主加载阶段自动分流，NPP 编辑器仅保留极短的只读提示（3 GB 实测中 NPP 工作集仅 77.5 MiB），正文与检索完全交给独立后台进程。
+- **零部署通过 SSH 浏览远程 Linux 大日志**：直接复用 `%USERPROFILE%\.ssh\config` 与系统 `ssh.exe`，将只读 Python 3.7+ 工作进程送入远端内存执行索引与搜索——不下载整份数 GB 日志、不装服务端、受 Linux 与 cgroup 内存预算保护。
+- **人机共用同一引擎**：桌面 GUI、Notepad++、终端 CLI 与 AI Agent（MCP）共用相同的多条件搜索与编码处理逻辑。
+- **坦诚的架构取舍**：本地模式会完整驻留内存并建立行索引，用内存换取多次查询的极致响应；如果机器可用内存紧张或只需要一次性命令行扫描，`ripgrep` 或基于磁盘索引的 `klogg` 可能更合适。
+
+## 实测性能参考
+
+以下数据来自本机约 3 GB 真实只读日志样本（`3,059,976,898` 字节、`21,217,913` 行），完整记录与校验方式见 [LogRAM.Npp/VALIDATION.md](LogRAM.Npp/VALIDATION.md#真实大日志)：
+
+| 指标 | 实测结果 | 说明 |
+| --- | --- | --- |
+| 文件大小与行数 | `3,059,976,898` 字节 / `21,217,913` 行 | 约 2.85 GiB UTF-8 真实日志 |
+| 首次加载与行索引 | `3.674 秒` | 打开时一次性扫描建索引 |
+| 搜索 `SendOrder` | `0.045 秒`（命中 `1,171` 条） | 内存态 SIMD + 多核并行检索 |
+| 搜索 `error` | `0.072 秒`（命中 `1` 条） | 与独立逐行读取基线核对完全一致 |
+| Notepad++ 宿主 vs 后台内存 | NPP `77.5 MiB`（105 字节占位） / LogRAM 后台 `3,514.8 MiB` | NPP 主界面无卡顿，源文件零修改 |
+
+> 实测耗时受 CPU、内存带宽、磁盘与系统缓存影响，不构成通用性能承诺。上表 3 GB 实测记录于 1.3.3，1.3.4 / 1.4.0 / 1.5.0 完整保留原有本地内存引擎并通过全部自检与 Notepad++ 8.9.8.1 宿主回归。
+
+你可以在本机直接运行内置基准测试验证实际表现：
+
+```powershell
+# 运行内置 272 MiB 合成日志基准测试
+dotnet run --project LogRAM.Npp.Viewer -c Release -- --benchmark
+
+# 对你本机的真实大日志执行只读基准测试（并核对逐行基线）
+dotnet run --project LogRAM.Npp.Viewer -c Release -- --benchmark 'C:\path\large.log'
+```
+
+## 与常见日志查看工具的对比
+
+| 工具 | 平台 | 存储模型 | 数 GB 反复搜索速度 | Notepad++ 插件 | SSH 远程（免下载） | 实时跟随 | MCP 服务 | 编辑能力 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **LogRAM** | Windows | 本地全内存 / SSH 远端索引 | 极快（内存 + SIMD + 多核） | 支持（官方列表） | 支持（零部署 Python） | 支持 | 支持（内存缓存） | 只读 |
+| **klogg / glogg** | Win / macOS / Linux | 磁盘索引 | 较快（受磁盘/页缓存约束） | 不支持 | 不支持 | 支持 | 不支持 | 只读 |
+| **LogExpert** | Windows | 磁盘缓冲 | 数 GB 文件一般 | 不支持 | 需第三方插件/SFTP | 支持 | 不支持 | 只读 |
+| **Notepad++ 原生** | Windows | 完整编辑缓冲区 | 数 GB 易卡死或内存溢出 | 宿主自身 | NppFTP（需下载文件） | 监控模式 | 不支持 | 完整编辑 |
+| **ripgrep (`rg`)** | Win / macOS / Linux | 流式命令行扫描 | 单次极快，重复查询需重扫 | 不支持 | 需手动 SSH 登录 | 不支持 | 不支持 | 只读 |
+
+- 需要在 Windows 上对数 GB 日志反复搜索、串联固定关键行、在 Notepad++ 中无感打开 `.log`、SSH 免下载看远端日志或接入 AI Agent，且内存充裕时，优先选 **LogRAM**。
+- 需要跨平台（macOS / Linux）或严格限制内存占用时，推荐 **klogg**。
+- 仅做终端一次性多文件检索时，推荐 **ripgrep**；需要修改编辑小日志时，在 LogRAM 插件内按 `Ctrl+Alt+L` 即可随时切回 Notepad++ 原生编辑区。
+
+## 主要功能
+
+- 打开并搜索数 GB 大型日志文件；独立 GUI 在加载前检查可用物理内存。
+- 多标签页浏览，并将资源管理器中再次打开的文件转交给现有窗口。
+- 支持纯文本、正则表达式、区分大小写和包含/排除组合搜索（`in(...);notin(...)`）。
+- 搜索结果流式显示并支持随时取消；支持点击行号固定关键行至右侧（跨搜索持久保留并按行号升序排列）、结果区内 `Ctrl+F` 浮动二次查找与右侧双标签切换，以及跳转到原文与导出。
+- 支持手动刷新与实时读取追加内容（Live Tail）。
+- 支持 UTF-8 和 GBK（GB2312）编码。
+- 独立 GUI 与 Notepad++ 插件均可通过 SSH 浏览 Linux 远程日志；索引、搜索和刷新在远程执行，只回传当前页和有限匹配内容。
+- 提供最近文件、搜索历史、行号跳转（`Ctrl+G`）、结果上下文、深浅主题以及简体中文/英文界面。
+- 提供 Notepad++ 插件、独立 GUI、CLI 命令行和 stdio MCP 服务四种入口。
+
+## 系统要求
+
+- Windows 10 1809（build 17763）或更高版本
+- 独立程序源码支持 x64、x86 或 ARM64；现有独立 GUI / CLI / MCP 发行包为 x64
+- Notepad++ 插件需要 NPP 8.9.8.1 或更高版本，提供 x64 / x86 包，必须与 NPP 宿主架构一致
+- 足够容纳日志文件及行索引的可用内存
+
+LogRAM 会把每个已打开的本地文件完整加载到内存，因此多标签页的内存占用会累加。除正文外，还需为行索引和匹配结果预留内存；数 GB 日志建议使用 **x64**。
+
+## 安装与下载
+
+### 1. Notepad++ 插件（1.5.0）
+
+LogRAM 已正式收录至 **Notepad++ 官方插件列表**（[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 首次收录；[PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) 已于 2026-11-25 更新至 **1.5.0**）：
+
+- **推荐方式（Plugins Admin 一键安装）**：打开 Notepad++ → **插件（Plugins）→ 插件管理（Plugins Admin...）** → 搜索 **`LogRAM`** → 勾选并点击 **安装（Install）**。*（若本机当前 NPP 版本自带的插件列表尚未同步到 1.5.0，可直接使用下方手动包立即升级。）*
+- **手动安装包**（已内置 .NET 8 运行时，无需额外安装）：
+
+| 文件 | 下载 | 安装方式 |
+| --- | --- | --- |
+| `LogRAM.Npp-1.5.0-x64.zip` | [x64 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.5.0/LogRAM.Npp-1.5.0-x64.zip) | 手动安装，数 GB 日志强烈建议选择 x64 |
+| `LogRAM.Npp-1.5.0-x86.zip` | [x86 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.5.0/LogRAM.Npp-1.5.0-x86.zip) | 用于 32 位 NPP |
+| `*-plugin-admin.zip` | [发行页](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) | Plugins Admin 专用结构；手动使用时请解压到 `plugins/LogRAM.Npp/` |
+
+### 2. 独立 GUI、CLI 与 MCP 服务（1.5.0）
+
+均为免安装便携单文件程序，下载后直接运行即可：
+
+| 文件 | 运行环境 | 适用场景 |
+| --- | --- | --- |
+| [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64.exe) | 已包含 .NET 8 运行时 | 推荐，大多数电脑下载后可直接运行 |
+| [LogRAM-win-x64-fd.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64-fd.exe) | 需要 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) | 体积更小（< 2 MB） |
+| [LogRAM-cli.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-cli.exe) | 自包含发行包 | 命令行查询、脚本批处理与 JSON 输出 |
+| [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) | 自包含发行包 | AI 客户端 stdio MCP 集成 |
+
+## Notepad++ 大文件日志插件
+
+**方式一（推荐，Plugins Admin）：** 打开 **插件 → 插件管理（Plugins Admin）**，搜索 `LogRAM` 并安装。
+
+**方式二（手动安装 / 抢先体验最新包）：**
+1. 查看 NPP 的架构（`? → 调试信息`），下载对应的 x64 或 x86 手动安装包。
+2. 关闭 NPP，将 ZIP 中整个 `LogRAM.Npp` 文件夹复制到 NPP 的 `plugins` 目录；更新时覆盖原插件文件夹。
+3. 重启 NPP，用自带的“文件 → 打开”、最近文件或文件标签打开 `.log` / `.LOG`，自动显示 LogRAM 工作区。
+
+```text
+Notepad++/plugins/LogRAM.Npp/
+  LogRAM.Npp.dll
+  LogRAM.Npp.Viewer.exe
+  ...配套 DLL、运行时与许可证文件
+```
+
+上栏显示原文与上下文，下栏显示搜索结果（支持右侧可折叠分栏展示固定行与二次搜索结果）。搜索框位于下栏顶部，操作分为搜索、搜索选项（`.*`、`Aa`、`高级/Adv`）、刷新 / 实时 / `SSH`、行号跳转、结果导航 / 导出五组；也可从 **Plugins → LogRAM → Open SSH log...** 打开远程日志。
+
+<div align="center">
+
+<img src="docs/images/npp-light.png" alt="NPP 插件浅色中文界面：上下两栏与分组图标工具栏" width="49%" />
+<img src="docs/images/npp-dark.png" alt="NPP 插件深色界面：原文上下文和搜索结果" width="49%" />
+
+</div>
+
+`.log` 正文直接由 LogRAM 后台载入内存，NPP 编辑器只保留简短的只读提示。文件打开、关闭、标签切换和最近文件仍使用 NPP；编码通过 NPP 的 UTF-8 或 Character sets → Chinese → GB2312 菜单选择。`Ctrl+Alt+L` 切换 LogRAM / 普通编辑区，快捷键可在 NPP Shortcut Mapper 中修改。
+
+| 快捷键 | 插件内的功能 |
+| --- | --- |
+| `Ctrl+O` / `Ctrl+W` / `Ctrl+N` | 调用 NPP 打开 / 关闭 / 新建 |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | 切换 NPP 标签 |
+| `Ctrl+F` / `Ctrl+G` | 聚焦搜索（结果区内为二次查找）/ 行号跳转 |
+| `F3` / `Shift+F3` | 下一 / 上一结果 |
+| `Ctrl+Alt+L` | 切换 LogRAM 与普通 NPP 编辑区 |
+| `Esc` | 取消当前操作 / 关闭浮动查找条 |
+
+详细功能、内存行为与使用边界见 [插件说明](LogRAM.Npp/README.md)，测试依据见 [验证记录](LogRAM.Npp/VALIDATION.md)。本页截图均使用生成的演示日志。
+
+## GUI 使用
+
+1. 点击“打开”选择日志文件。
+2. 根据文件编码选择 UTF-8 或 GBK。
+3. 输入关键词并按 `Enter`；需要时启用正则、区分大小写或高级搜索。
+4. 点击搜索结果可跳转到原文；点击结果行号可将关键行固定至右侧时间线（跨搜索保留），在结果区内按 `Ctrl+F` 可进行二次查找；“刷新”重新读取文件，“实时”持续读取追加内容。
+
+常用快捷键：
+
+| 快捷键 | 功能 |
+| --- | --- |
+| `Ctrl+F` | 聚焦搜索框（焦点在结果区时打开浮动二次查找条） |
+| `Ctrl+G` | 跳转到指定行 |
+| `F3` / `Shift+F3` | 下一个 / 上一个搜索结果 |
+
+高级搜索支持“包含任一”和“排除任一”，也可直接使用以下语法：
+
+```text
+in(error,warning);notin(retry,ignored)
+```
+
+## SSH 远程日志
+
+1. 本机需要系统 OpenSSH 客户端（`ssh.exe`），远程 Linux 需要 Python 3.7 或更高版本。
+2. 在 `%USERPROFILE%\.ssh\config` 配置主机。程序使用系统 `ssh.exe -F`，沿用端口、用户、IdentityFile、ProxyJump / ProxyCommand 等配置；主机列表也读取 `Include` 文件中的明确别名，可手动输入主机。
+3. 先在终端执行 `ssh 主机别名`，核对主机指纹，并配置密钥或 ssh-agent 登录。GUI 使用非交互认证，不弹出密码或密钥口令输入框。
+4. 点击独立 GUI 顶部 **SSH**，或在 Notepad++ 插件中点击工具栏 **SSH** / **Plugins → LogRAM → Open SSH log...**，选择主机，点击“连接 / 浏览”。连接后路径框支持实时前缀筛选（例如输入 `/var/log/a` 会在停止输入 250 ms 后列出 `/var/log/` 下以 `a` 开头的项）；也可以直接输入完整路径，`~` 表示远程用户主目录。
+5. 远程日志与本地日志可同时保留在不同标签页，支持 UTF-8 / GBK、翻页、行号跳转、文本 / 正则 / 高级搜索、刷新和实时追加。断线后点击“刷新”重连；关闭标签页释放远程文件和 SSH 进程。
+
+程序经 SSH 将一个内置 Python 只读处理程序传到远程内存运行，无需部署服务、安装 .NET 或开放额外端口。文件和行索引都留在远程，搜索也在远程完成；不会通过 SFTP / SCP 下载完整日志，也不会在本机保存日志缓存。
+
+远程文件打开前会使用固定缓冲区预检行数和最长行，保留当前可用内存的 **20% 或 64 MiB（取较大值）**，同时受 Linux 可用内存与 cgroup v1/v2 容器剩余额度约束；无法读取内存或预算不足时拒绝打开并提示原因，失败时保留原有有效索引。底部状态栏统一居中显示“剩余内存 · 当前占用”（远程标签显示远端主机可用内存与工作进程实际物理内存，空闲每 2 秒刷新；断连时显示不可用而非 0）。每次搜索显示全部命中数，最多回传前 **1000 条 / 约 1 MiB**，单行最多 **16 KiB** 并标记截断；目录列表最多 1000 项；远程正则使用 Python `re`（每行限时 2 秒）。
+
+## 命令行
+
+`LogRAM-cli` 使用与 GUI 相同的搜索引擎，支持 OR、AND、NOT、正则、行范围、上下文、结果上限和 JSON 输出。
+
+```powershell
+# 包含 error 或 warning，同时包含 orderId=42，并排除 retry
+LogRAM-cli.exe app.log --any error --any warning --all orderId=42 --exclude retry --context 3 --max-count 100 --json
+
+# 查询指定行范围并只输出命中数
+LogRAM-cli.exe app.log timeout --start-line 100000 --end-line 200000 --count-only
+```
+
+运行 `LogRAM-cli.exe --help` 查看全部参数。
+
+## MCP 服务
+
+`LogRAM-mcp` 是供 AI 客户端（Claude Desktop、Codex、Cursor、VS Code 等）使用的 stdio MCP 服务。日志首次查询时加载到内存并在 MCP 进程存活期间复用，适合 AI Agent 对同一大文件反复检索和按行精读，避免撑爆上下文或反复扫描磁盘。
+
+提供以下只读工具：
+
+- `search_log`：搜索日志，支持多条件（OR / AND / NOT）、正则、行范围、上下文和结果上限。
+- `read_log`：按行号精准读取局部内容（1–2000 行）。
+- `list_open_logs`：查看已缓存文件和内存占用。
+- `close_log`：释放一个或全部已缓存日志。
+
+下载 [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) 并配置到任意 MCP 客户端：
+
+```json
+{
+  "mcpServers": {
+    "logram": {
+      "command": "C:\\path\\to\\LogRAM-mcp.exe"
+    }
+  }
+}
+```
+
+或从源码发布并一键注册到 Codex：
+
+```powershell
+dotnet publish LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:PublishProfile=win-x64
+.\scripts\install-mcp.ps1 -ConfigureCodex
+```
+
+## 常见问题
+
+### 如何在 Windows 上打开 10 GB 超大日志文件？
+下载 64 位独立版 [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64.exe) 或安装 x64 Notepad++ 插件。请确认本机有足够可用物理内存容纳原文与行索引（约文件体积的 1.15–1.3 倍，10 GB 文件建议至少 16 GB+ 空闲内存）。首次建索引后，后续反复检索均在内存中多核并行完成。
+
+### Notepad++ 能直接打开数 GB 的日志文件吗？
+原生 Notepad++ 会将全文读入 Scintilla 编辑缓冲区，遇到数 GB 日志很容易卡死或内存溢出。安装 **LogRAM Notepad++ 插件**（可在 **Plugins Admin** 直接搜索 `LogRAM` 安装）后，打开 `.log` / `.LOG` 会自动分流至 LogRAM x64 后台进程，NPP 编辑区仅保留极短的只读占位提示。
+
+### 反复排查同一个大日志时，如何比 grep / ripgrep 更快？
+`grep` / `ripgrep` 非常适合一次性扫描，但每次查询都需要重新遍历文件。LogRAM 将日志字节与行偏移索引常驻内存并配合 SIMD / 多核扫描——在 3 GB 实测中，后续检索仅需 **45–72 毫秒**。
+
+### AI Agent 如何高效分析数 GB 日志而不撑爆上下文？
+将 `LogRAM-mcp.exe` 接入 Claude、Codex、Cursor 等 MCP 客户端：先调用 `search_log` 返回少量精准匹配与上下文，再用 `read_log` 按行号精读局部内容，分析完成后调用 `close_log` 释放内存。
+
+### 如何通过 SSH 查看远程 Linux 大日志而不把整份文件下载到本地？
+在独立 GUI 或 Notepad++ 插件中点击 **SSH**，从 `%USERPROFILE%\.ssh\config` 选择主机并打开远程路径。LogRAM 会在远端内存运行只读 Python 3.7+ 工作进程，索引、翻页、检索和实时追加均在远端执行，不下载整份日志。
+
+### LogRAM 与 klogg、glogg、LogExpert 有什么区别？
+`klogg` / `glogg` 跨平台且以磁盘索引为主、内存占用小；**LogRAM** 专注 Windows，采用全内存加载换取更快的反复交互检索，同时原生提供 **Notepad++ 插件接管**、**SSH 远程 Linux 浏览**、**JSON CLI** 与 **MCP 服务**。
+
+### LogRAM 需要多少内存？
+打开本地日志时，内存占用约为「文件原始字节 + 每行 8 字节行索引 + 当前匹配结果缓存」（例如 3.06 GB / 2121 万行日志实测后台工作集约 3.51 GiB）。多标签页占用会累加，手动刷新时新旧副本短暂共存。查看 SSH 远程日志时，本机仅占用极少内存，索引保留在远端并受严格内存预留保护。
+
+## 从源码构建
+
+需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。构建 Notepad++ 插件还需要 CMake，以及 MinGW-w64（x64）或 Visual Studio C++ 编译工具（x86 / ARM64）：
+
+```powershell
+# 构建并安装 Notepad++ 插件（自包含 x64）
+.\scripts\build-npp.ps1 -Architecture x64
+.\scripts\install-npp.ps1 -NotepadDirectory 'C:\Program Files\Notepad++' -Architecture x64
+
+# 运行独立 GUI 或 CLI
+dotnet run --project LogRAM/LogRAM.csproj
+dotnet run --project LogRAM-cli/LogRAM-cli.csproj -- app.log error
+
+# 发布独立 GUI（自包含 / 依赖运行时）与 MCP 服务
+dotnet publish LogRAM/LogRAM.csproj -c Release -p:PublishProfile=win-x64
+dotnet publish LogRAM/LogRAM.csproj -c Release -p:PublishProfile=win-x64-fd
+dotnet publish LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:PublishProfile=win-x64
+```
+
+自检命令（SSH 协议测试需要本机 Python 3，不连接生产服务器）：
+
+```powershell
+python -B scripts/test_ssh_agent.py
+dotnet run --project LogRAM-cli/LogRAM-cli.csproj -- --ssh-self-test
+dotnet run --project LogRAM.Npp.Viewer/LogRAM.Npp.Viewer.csproj -- --self-test
+dotnet run --project LogRAM-mcp/LogRAM-mcp.csproj -- --self-test
+.\LogRAM\bin\x64\Release\net8.0-windows\LogRAM.exe --ssh-ui-self-test .\LogRAM\bin\ssh-ui-test
+```
+
+设计文档与 1.4.0 / 1.5.0 复验记录：[产品范围](docs/PRODUCT.md) · [架构](docs/ARCHITECTURE.md) · [复验指南](docs/TEST_STYLE.md) · [任务与证据](docs/TASKS.md) · [维护指南](AGENTS.md)。
+
+## 限制
+
+- 仅支持 Windows，且只能只读查看日志，不能编辑。
+- 本地文件会完整载入内存；SSH 远程文件只在远程建立行索引。
+- 目前只支持 UTF-8 和 GBK（GB2312）。
+- 忽略大小写的高速 SIMD 搜索仅适用于 ASCII；非 ASCII 内容会使用较慢的解码路径。
+- 首次打开大文件时需要建立行索引。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。
