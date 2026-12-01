@@ -79,4 +79,29 @@
 
 - `gh repo view HBZHSN/LogRAM --json description,repositoryTopics,usesCustomOpenGraphImage`：确认新 Description 与 20/20 Topics 已生效。
 - 全仓库 Markdown 相对链接、图片路径与标题锚点脚本校验通过（核对 21 份 Markdown、236 个相对链接与 10 处 HTML 图片，0 断链、0 失效锚点）。
-- 待完成项：GitHub 官方 API 不支持直接上传自定义 Social Preview，需在仓库网页 `Settings → General → Social preview` 手动上传 `docs/images/social-preview.png`。
+- 待完成项：GitHub 官方 API 不支持直接上传自定义 Social Preview，需在仓库网页 `Settings → General → Social preview` 手动上传 `docs/images/social-preview.png`。（已由维护者于 2026-12-01 上传并实测 `usesCustomOpenGraphImage: true`。）
+
+### T-004
+
+执行项目可见性 P1 优化（日期：2026-12-01）。
+
+| 工作 | 状态 | 依据 |
+| --- | --- | --- |
+| 将 `LogRAM.Core`、`LogRAM-cli`、`LogRAM-mcp` 升级为跨平台 `net8.0` 并解耦 CLI 的 WPF 依赖 | 已完成 | [LogRAM.Core.csproj](../LogRAM.Core/LogRAM.Core.csproj) · [LogRAM-cli.csproj](../LogRAM-cli/LogRAM-cli.csproj) · [LogRAM-mcp.csproj](../LogRAM-mcp/LogRAM-mcp.csproj) |
+| 建立公开可复现基准测试套件并实测 100 MB / 1 GB / 5 GB（含 100x 重复检索、MCP 缓存与 `ripgrep 15.2.0` 对照） | 已完成 | [run-benchmark.ps1](../benchmarks/run-benchmark.ps1) · [RESULTS.md](../benchmarks/RESULTS.md) · [BenchmarkRunner.cs](../LogRAM-cli/BenchmarkRunner.cs) |
+| 配置 `LogRAM.Mcp` NuGet .NET Tool 与官方 MCP Registry `server.json`（`2025-12-11` schema）并本地打包安装自检 | 代码与打包就绪（待推送 NuGet / Registry） | [LogRAM-mcp.csproj](../LogRAM-mcp/LogRAM-mcp.csproj) · [server.json](../LogRAM-mcp/.mcp/server.json) · [LogRAM-mcp/README.md](../LogRAM-mcp/README.md) |
+| 创建并通过 `winget validate` 校验的 WinGet 清单与 Scoop 清单 | 清单就绪（待向上游提 PR） | [packaging/README.md](../packaging/README.md) · [Scoop 清单](../packaging/scoop/logram.json) |
+| 搭建 22 页中英双语 SEO 静态官网（含 `sitemap.xml`、`robots.txt`、`llms.txt`、JSON-LD）并配置 GitHub Pages 工作流与仓库 Homepage | 已构建并开启 Pages（待 push 触发首次部署） | [site/build.py](../site/build.py) · [pages.yml](../.github/workflows/pages.yml) |
+
+#### 本次复验（T-004）
+
+2026-12-01 在 Windows 11（Intel Core Ultra 7 270K Plus 24C/24T，63.4 GiB RAM）执行，.NET SDK `11.0.100-rc.1.26425.128`、Python `3.14.3`、`ripgrep 15.2.0`、`winget`：
+
+- `dotnet build LogRAM.slnx -c Release -p:Platform=x64`：全部 5 个项目构建通过，0 错误。
+- 自检回归：`scripts/test_ssh_agent.py`、`LogRAM-cli --ssh-self-test`、`LogRAM.Npp.Viewer --self-test`、`LogRAM-mcp --self-test` 全部通过。
+- `benchmarks/run-benchmark.ps1 -Sizes '100MB','1GB','5GB'`：100 MB / 1 GB / 5 GB 全部运行通过，与 `ripgrep 15.2.0` 命中数 100% 一致（1 GB 100 次检索吞吐 36.4 GB/s，5 GB 35.7 GB/s，MCP 缓存态 `search_log` 27–85.7 ms、`read_log` 0.15–0.22 ms）。
+- `dotnet pack LogRAM-mcp/LogRAM-mcp.csproj -c Release`：生成 `LogRAM.Mcp.1.5.0.nupkg`（136.6 KB，含 `.mcp/server.json`、`README.md`、`icon.png`），本地 `dotnet tool install` 后执行 `logram-mcp --self-test` 通过。
+- `dotnet publish LogRAM-cli/LogRAM-cli.csproj -c Release -p:PublishProfile=win-x64`：解耦 WPF 后单文件体积由 69.51 MB 降至 33.53 MB。
+- `winget validate --manifest packaging\winget\manifests\h\HBZHSN\LogRAM\1.5.0`：返回 `Manifest validation succeeded.`；Scoop JSON 校验通过。
+- `python site/build.py` + 站点校验脚本：22 个 HTML 页面、22 组唯一标题与描述、22 条 `sitemap.xml` URL、全部内链/图片/JSON-LD 零错误；全仓 Markdown 相对链接与锚点校验通过。
+- 待外部账号操作项：`git push origin master` 触发 GitHub Pages 首次部署（已清除账号级旧自定义域名，`https://hbzhsn.github.io/LogRAM/` 且 `https_enforced: true`）、在 Google Search Console / Bing Webmaster Tools 提交 `sitemap.xml`、执行 `dotnet nuget push` + `mcp-publisher publish`、向 `microsoft/winget-pkgs` 与 Scoop 提交清单。

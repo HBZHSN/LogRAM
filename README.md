@@ -9,6 +9,7 @@
 English | [简体中文](README.zh-CN.md)
 
 [![Latest Release](https://img.shields.io/github/v/release/HBZHSN/LogRAM?label=Release&color=2563EB)](https://github.com/HBZHSN/LogRAM/releases/latest)
+[![Website](https://img.shields.io/badge/Website-Docs%20%26%20Benchmarks-0284C7)](https://hbzhsn.github.io/LogRAM/)
 [![Notepad++ Plugins Admin](https://img.shields.io/badge/Notepad%2B%2B-Plugins%20Admin%201.5.0-16A34A?logo=notepad%2B%2B&logoColor=white)](#notepad-large-file-plugin)
 [![Downloads](https://img.shields.io/github/downloads/HBZHSN/LogRAM/total?label=Downloads&color=0EA5E9)](https://github.com/HBZHSN/LogRAM/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)](#requirements)
@@ -45,26 +46,24 @@ Latest releases: [LogRAM 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/1.
 
 ## Performance Highlights
 
-Recorded on a real ~3 GB Windows log file (`3,059,976,898` bytes, `21,217,913` lines) in [LogRAM.Npp/VALIDATION.md](LogRAM.Npp/VALIDATION.md#真实大日志):
+Reproducible automated benchmarks ([benchmarks/RESULTS.md](benchmarks/RESULTS.md) · [run-benchmark.ps1](benchmarks/run-benchmark.ps1)) measured on Windows 11, Intel Core Ultra 7 270K Plus (24C/24T), 63.4 GiB RAM (warm OS page cache, exact match counts cross-verified against `ripgrep 15.2.0`):
 
-| Metric | Measured Result | Notes |
-| --- | --- | --- |
-| File size & lines | `3,059,976,898` bytes / `21,217,913` lines | ~2.85 GiB UTF-8 production log |
-| Initial load & line index | `3.674 s` | One-time scan on open |
-| Search `SendOrder` | `0.045 s` (`1,171` matches) | In-memory SIMD + multicore scan |
-| Search `error` | `0.072 s` (`1` match) | Verified identical to independent line-by-line baseline |
-| Notepad++ host vs worker memory | NPP `77.5 MiB` (105-byte placeholder) / LogRAM worker `3,514.8 MiB` | Host editor stays responsive; source file untouched |
+| File Size | Lines | Initial Load | 100x Repeated Median | Throughput (100x Mean) | 100-Query Total vs `ripgrep` (Incl. Load) | Cached MCP `search_log` / `read_log` | Working Set RSS |
+| --- | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| **100 MB** | 862,068 | `79.1 ms` | `52.2 ms` | `2.57 GB/s` | `3.97 s` vs `~5.36 s` (**~1.4×**) | `12.9 ms` / `0.14 ms` | `142.5 MiB` |
+| **1 GB** | 8,620,675 | `653.3 ms` | **`36.5 ms`** | **`36.4 GB/s`** | **`3.40 s` vs `~43.38 s` (~12.8×)** | **`27.0 ms`** / `0.22 ms` | `1,162.9 MiB` |
+| **5 GB** | 43,103,374 | `2,965.8 ms` | **`197.7 ms`** | **`35.7 GB/s`** | **`16.97 s` vs `~226.22 s` (~13.3×)** | **`85.7 ms`** / `0.15 ms` | `5,696.7 MiB` |
 
-> Timings depend on CPU, memory bandwidth, disk speed, and OS cache, and are not guarantees. The 3 GB measurement above was originally recorded on the 1.3.3 local engine, which is preserved unchanged through 1.5.0 with full self-test and Notepad++ 8.9.8.1 regression checks.
+> Also verified on a real ~3.06 GB (`21,217,913`-line) log inside Notepad++ 8.9.8.1 x64 ([LogRAM.Npp/VALIDATION.md](LogRAM.Npp/VALIDATION.md#真实大日志)): `3.674 s` load, `0.045 s`–`0.072 s` search, while Notepad++'s own editor buffer stayed at `105 bytes` (`77.5 MiB` working set). Timings depend on CPU, RAM bandwidth, disk, and OS cache and are not guarantees; single-pass regex and low-RAM one-shot scans remain faster in streaming tools like `ripgrep`.
 
-Run the built-in benchmark on your own machine or log file:
+Reproduce on your own machine or log file:
 
 ```powershell
-# Synthetic 272 MiB benchmark
-dotnet run --project LogRAM.Npp.Viewer -c Release -- --benchmark
+# Run full 100 MB / 1 GB / 5 GB suite (LogRAM + MCP + auto-detected ripgrep)
+.\benchmarks\run-benchmark.ps1 -Sizes '100MB','1GB','5GB'
 
-# Benchmark against your own log file (read-only, verifies match count against streaming baseline)
-dotnet run --project LogRAM.Npp.Viewer -c Release -- --benchmark 'C:\path\large.log'
+# Or benchmark directly against any local log file (read-only)
+dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release -- --benchmark 'C:\path\large.log' --repeat 100
 ```
 
 ## Comparison with Other Log Viewers
@@ -128,6 +127,10 @@ All standalone executables are portable single-file binaries — download and ru
 | [LogRAM-win-x64-fd.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64-fd.exe) | Requires [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) | Smaller download (< 2 MB) |
 | [LogRAM-cli.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-cli.exe) | Self-contained | Terminal search, scripting, and JSON output |
 | [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) | Self-contained | stdio MCP integration for AI coding agents |
+
+### 3. Package Managers (WinGet & Scoop)
+
+Validated manifests for `microsoft/winget-pkgs` (`HBZHSN.LogRAM`) and Scoop (`logram.json`) are maintained in [packaging/](packaging/README.md).
 
 ## Notepad++ Large File Plugin
 
@@ -229,13 +232,26 @@ Available tools (all marked `readOnlyHint: true`, `destructiveHint: false`):
 
 ### Quick Setup
 
-Download [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) and add it to your MCP client configuration (Claude Desktop / Cursor / Windsurf / VS Code):
+**Option A — Portable Windows executable:** Download [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) and add it to your MCP client configuration (Claude Desktop / Cursor / Windsurf / VS Code):
 
 ```json
 {
   "mcpServers": {
     "logram": {
       "command": "C:\\path\\to\\LogRAM-mcp.exe"
+    }
+  }
+}
+```
+
+**Option B — Cross-platform .NET Tool (`LogRAM.Mcp`, Windows / macOS / Linux):** `LogRAM.Core` and `LogRAM-mcp` target cross-platform `net8.0` and ship with an Official MCP Registry manifest ([LogRAM-mcp/.mcp/server.json](LogRAM-mcp/.mcp/server.json)) and NuGet packaging ([LogRAM-mcp/README.md](LogRAM-mcp/README.md)):
+
+```json
+{
+  "mcpServers": {
+    "logram": {
+      "command": "dnx",
+      "args": ["LogRAM.Mcp@1.5.0", "--yes"]
     }
   }
 }

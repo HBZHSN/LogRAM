@@ -9,6 +9,7 @@
 [English](README.md) | 简体中文
 
 [![最新版本](https://img.shields.io/github/v/release/HBZHSN/LogRAM?label=Release&color=2563EB)](https://github.com/HBZHSN/LogRAM/releases/latest)
+[![官网文档](https://img.shields.io/badge/Website-官网与基准测试-0284C7)](https://hbzhsn.github.io/LogRAM/zh/)
 [![Notepad++ Plugins Admin](https://img.shields.io/badge/Notepad%2B%2B-Plugins%20Admin%201.5.0-16A34A?logo=notepad%2B%2B&logoColor=white)](#notepad-大文件日志插件)
 [![总下载量](https://img.shields.io/github/downloads/HBZHSN/LogRAM/total?label=Downloads&color=0EA5E9)](https://github.com/HBZHSN/LogRAM/releases)
 [![平台](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)](#系统要求)
@@ -45,26 +46,24 @@
 
 ## 实测性能参考
 
-以下数据来自本机约 3 GB 真实只读日志样本（`3,059,976,898` 字节、`21,217,913` 行），完整记录与校验方式见 [LogRAM.Npp/VALIDATION.md](LogRAM.Npp/VALIDATION.md#真实大日志)：
+以下为公开可复现自动化基准测试实测数据（[benchmarks/RESULTS.md](benchmarks/RESULTS.md) · [run-benchmark.ps1](benchmarks/run-benchmark.ps1)），测试环境为 Windows 11、Intel Core Ultra 7 270K Plus (24C/24T)、63.4 GiB 内存（热 OS 页缓存，所有命中数已与 `ripgrep 15.2.0` 校验完全一致）：
 
-| 指标 | 实测结果 | 说明 |
-| --- | --- | --- |
-| 文件大小与行数 | `3,059,976,898` 字节 / `21,217,913` 行 | 约 2.85 GiB UTF-8 真实日志 |
-| 首次加载与行索引 | `3.674 秒` | 打开时一次性扫描建索引 |
-| 搜索 `SendOrder` | `0.045 秒`（命中 `1,171` 条） | 内存态 SIMD + 多核并行检索 |
-| 搜索 `error` | `0.072 秒`（命中 `1` 条） | 与独立逐行读取基线核对完全一致 |
-| Notepad++ 宿主 vs 后台内存 | NPP `77.5 MiB`（105 字节占位） / LogRAM 后台 `3,514.8 MiB` | NPP 主界面无卡顿，源文件零修改 |
+| 文件大小 | 行数 | 首次加载 | 100 次连续中位数 | 100 次平均吞吐 | 100 次查询总耗时 vs `ripgrep`（含加载） | MCP 缓存 `search_log` / `read_log` | 内存工作集 RSS |
+| --- | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| **100 MB** | 862,068 | `79.1 ms` | `52.2 ms` | `2.57 GB/s` | `3.97 s` vs `~5.36 s`（**约快 1.4×**） | `12.9 ms` / `0.14 ms` | `142.5 MiB` |
+| **1 GB** | 8,620,675 | `653.3 ms` | **`36.5 ms`** | **`36.4 GB/s`** | **`3.40 s` vs `~43.38 s`（约快 12.8×）** | **`27.0 ms`** / `0.22 ms` | `1,162.9 MiB` |
+| **5 GB** | 43,103,374 | `2,965.8 ms` | **`197.7 ms`** | **`35.7 GB/s`** | **`16.97 s` vs `~226.22 s`（约快 13.3×）** | **`85.7 ms`** / `0.15 ms` | `5,696.7 MiB` |
 
-> 实测耗时受 CPU、内存带宽、磁盘与系统缓存影响，不构成通用性能承诺。上表 3 GB 实测记录于 1.3.3，1.3.4 / 1.4.0 / 1.5.0 完整保留原有本地内存引擎并通过全部自检与 Notepad++ 8.9.8.1 宿主回归。
+> 另在 Notepad++ 8.9.8.1 x64 中对本机约 3.06 GB（`21,217,913` 行）真实只读日志完成完整回归（[LogRAM.Npp/VALIDATION.md](LogRAM.Npp/VALIDATION.md#真实大日志)）：加载 `3.674 秒`，搜索 `0.045–0.072 秒`，NPP 宿主编辑缓冲区仅占 `105 字节`（工作集 `77.5 MiB`）。耗时受硬件与系统缓存影响，不构成通用承诺；单次流式扫描或单次正则查询在 `ripgrep` 中仍然更快。
 
-你可以在本机直接运行内置基准测试验证实际表现：
+在本机一键复现基准测试：
 
 ```powershell
-# 运行内置 272 MiB 合成日志基准测试
-dotnet run --project LogRAM.Npp.Viewer -c Release -- --benchmark
+# 运行 100 MB / 1 GB / 5 GB 自动化测试套件（LogRAM + MCP + 自动检测 ripgrep）
+.\benchmarks\run-benchmark.ps1 -Sizes '100MB','1GB','5GB'
 
-# 对你本机的真实大日志执行只读基准测试（并核对逐行基线）
-dotnet run --project LogRAM.Npp.Viewer -c Release -- --benchmark 'C:\path\large.log'
+# 或直接对本机任意真实日志执行只读基准测试
+dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release -- --benchmark 'C:\path\large.log' --repeat 100
 ```
 
 ## 与常见日志查看工具的对比
@@ -127,6 +126,10 @@ LogRAM 已正式收录至 **Notepad++ 官方插件列表**（[PR #1220](https://
 | [LogRAM-win-x64-fd.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64-fd.exe) | 需要 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) | 体积更小（< 2 MB） |
 | [LogRAM-cli.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-cli.exe) | 自包含发行包 | 命令行查询、脚本批处理与 JSON 输出 |
 | [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) | 自包含发行包 | AI 客户端 stdio MCP 集成 |
+
+### 3. 包管理器清单（WinGet & Scoop）
+
+已通过 `winget validate` 校验的 WinGet 清单（`HBZHSN.LogRAM`）与 Scoop 清单（`logram.json`）均维护于 [packaging/README.md](packaging/README.md)。
 
 ## Notepad++ 大文件日志插件
 
@@ -224,13 +227,26 @@ LogRAM-cli.exe app.log timeout --start-line 100000 --end-line 200000 --count-onl
 - `list_open_logs`：查看已缓存文件和内存占用。
 - `close_log`：释放一个或全部已缓存日志。
 
-下载 [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) 并配置到任意 MCP 客户端：
+**方式一（Windows 免依赖单文件）：** 下载 [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) 并配置到任意 MCP 客户端：
 
 ```json
 {
   "mcpServers": {
     "logram": {
       "command": "C:\\path\\to\\LogRAM-mcp.exe"
+    }
+  }
+}
+```
+
+**方式二（跨平台 NuGet .NET Tool，`LogRAM.Mcp`）：** `LogRAM.Core` 与 `LogRAM-mcp` 已面向跨平台 `net8.0`，内置官方 MCP Registry 清单（[LogRAM-mcp/.mcp/server.json](LogRAM-mcp/.mcp/server.json)）与 NuGet 打包说明（[LogRAM-mcp/README.md](LogRAM-mcp/README.md)）：
+
+```json
+{
+  "mcpServers": {
+    "logram": {
+      "command": "dnx",
+      "args": ["LogRAM.Mcp@1.5.0", "--yes"]
     }
   }
 }

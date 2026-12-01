@@ -1,13 +1,13 @@
 # LogRAM 架构
 
-Windows 侧四个入口共用 .NET 8 日志解析和查询代码。`LogRAM.Core` 持有 `ILogDocument`，并通过链接编译项引用 `LogRAM/` 下的本地引擎、编码、查询和 SSH 实现。 [文档接口](../LogRAM.Core/ILogDocument.cs) · [核心项目](../LogRAM.Core/LogRAM.Core.csproj)
+四个入口共用 .NET 8 日志解析和查询代码。`LogRAM.Core` 面向跨平台 `net8.0`，持有 `ILogDocument` 并通过链接编译项引用 `LogRAM/` 下的本地引擎、编码、查询、CLI 与 SSH 实现（Win32 内存/控制台调用按平台保护）；WPF 与 WinForms 桌面端面向 `net8.0-windows`。 [文档接口](../LogRAM.Core/ILogDocument.cs) · [核心项目](../LogRAM.Core/LogRAM.Core.csproj)
 
 | 入口 | 调用路径与进程边界 |
 | --- | --- |
 | 独立 GUI | WPF 应用负责标签、视口、搜索交互及单实例文件转交，经 `ILogDocument` 调用本地或远程实现。 [应用入口](../LogRAM/App.xaml.cs) · [主窗口](../LogRAM/MainWindow.xaml.cs) |
 | Notepad++ | 原生插件 DLL 在宿主内处理文件接管、标签、快捷键和窗口消息，独立 WinForms 查看器持有日志文档。插件经进程管道发送控制消息，查看器窗口嵌入宿主并用窗口消息回传远程标签请求。 [宿主](../LogRAM.Npp/Plugin.cpp) · [查看器](../LogRAM.Npp.Viewer/ViewerForm.cs) · [ADR-002](ADR/002-notepad-host-worker.md) |
-| CLI | CLI 入口引用 GUI 项目里的 `CliRunner`。运行器解析参数，调用 `LogFileDocument` 和 `LogQueryEngine` 输出文本、计数或 JSON。 [CLI 入口](../LogRAM-cli/Program.cs) · [运行器](../LogRAM/CliRunner.cs) |
-| MCP | 独立控制台进程通过 stdio 读写 JSON-RPC。串行处理工具调用，按规范化路径缓存 Windows 可读文件，复用本地查询引擎。 [服务实现](../LogRAM-mcp/McpServer.cs) |
+| CLI | 独立跨平台 `net8.0` 控制台入口，直接引用 `LogRAM.Core`（无 WPF 依赖）调用 `CliRunner` 与 `BenchmarkRunner`，输出文本、计数、JSON 或基准报告。 [CLI 入口](../LogRAM-cli/Program.cs) · [运行器](../LogRAM/CliRunner.cs) · [基准运行器](../LogRAM-cli/BenchmarkRunner.cs) |
+| MCP | 独立跨平台 `net8.0` 控制台与 NuGet Tool（`LogRAM.Mcp`）进程，通过 stdio 读写 JSON-RPC，按规范化路径缓存日志并复用本地查询引擎，附带官方 Registry 清单。 [服务实现](../LogRAM-mcp/McpServer.cs) · [MCP 清单](../LogRAM-mcp/.mcp/server.json) |
 
 ## 数据流与运行边界
 
