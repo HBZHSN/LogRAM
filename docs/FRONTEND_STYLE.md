@@ -1,6 +1,6 @@
 # 桌面界面规范
 
-独立 GUI 使用 WPF，Notepad++ 查看器使用 WinForms。两个工作区均按上方日志原文、下方搜索结果组织，以键盘导航、分页和只读复制为核心。 [界面组件](COMPONENTS.md) · [使用截图](../README.md)
+独立 GUI 使用 WPF，Notepad++ 查看器使用 WinForms。两个工作区均按上方日志原文、下方搜索结果组织，以键盘导航、分页和只读复制为核心。 [界面组件](COMPONENTS.md) · [使用截图](../README.zh-CN.md)
 
 | 项目 | 现有约定 |
 | --- | --- |

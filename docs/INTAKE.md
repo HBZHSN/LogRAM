@@ -2,7 +2,7 @@
 
 ## 已有材料
 
-- 2026-11-24 核对当前检出版本 `dd14e04`。LogRAM 面向 Windows 上的大日志查看，提供独立 GUI、Notepad++ 插件、CLI 和 stdio MCP。GUI 与插件还支持通过 SSH 浏览 Linux 日志。 [项目说明](../README.md)
+- 2026-11-24 核对当前检出版本 `dd14e04`。LogRAM 面向 Windows 上的大日志查看，提供独立 GUI、Notepad++ 插件、CLI 和 stdio MCP。GUI 与插件还支持通过 SSH 浏览 Linux 日志。 [项目说明](../README.zh-CN.md)
 - 仓库记录了 1.4.0 插件的 x64/x86 便携宿主验证。约 3 GB 的大日志实测来自 1.3.3。 [验证记录](../LogRAM.Npp/VALIDATION.md)
 - 本轮需求原文为 `$project-docs`，来源为对话。两项答复于 2026-11-24 在对话中确认。 [任务](TASKS.md#t-001)
 

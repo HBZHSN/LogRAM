@@ -15,4 +15,4 @@ Windows 侧四个入口共用 .NET 8 日志解析和查询代码。`LogRAM.Core`
 2. SSH 打开由 Windows 客户端通过用户 OpenSSH 配置连接 Linux。远端 Python 进程以登录用户权限读取日志，在远端建立索引并执行查询。客户端通过同一连接取得目录、页、命中和内存状态。 [ADR-001](ADR/001-ssh-remote-worker.md) · [IS-002](impl-spec/002-ssh-log.md)
 3. 独立 GUI 的用户设置保存在 `%APPDATA%\LogRAM\settings.json`。插件使用宿主插件配置目录的 `LogRAM.Npp.json`，文件正文与查询缓存由打开文档持有。 [GUI 设置](../LogRAM/AppSettings.cs) · [插件设置](../LogRAM.Npp/README.md)
 
-源码构建以 Windows 为目标。NPP 的原生 DLL 由 CMake 构建并与查看器打包。独立 GUI 和 MCP 的发布配置位于相应项目的 `Properties/PublishProfiles`。断线后的恢复和宿主降级见各自的规格与决策。 [构建入口](../README.md#从源码构建) · [插件构建脚本](../scripts/build-npp.ps1)
+源码构建以 Windows 为目标。NPP 的原生 DLL 由 CMake 构建并与查看器打包。独立 GUI 和 MCP 的发布配置位于相应项目的 `Properties/PublishProfiles`。断线后的恢复和宿主降级见各自的规格与决策。 [构建入口](../README.zh-CN.md#从源码构建) · [插件构建脚本](../scripts/build-npp.ps1)

@@ -4,7 +4,7 @@
 
 ## 流程
 
-1. 从 OpenSSH 配置和显式别名选择主机，经 `ssh.exe -F` 以批处理模式连接。主机身份、认证和跳转沿用用户 SSH 配置。远端工作进程由 `python3` 直接启动，脚本从连接的标准输入加载到远端进程。 [SSH 使用说明](../../README.md#ssh-远程日志) · [会话](../../LogRAM/SshSession.cs)
+1. 从 OpenSSH 配置和显式别名选择主机，经 `ssh.exe -F` 以批处理模式连接。主机身份、认证和跳转沿用用户 SSH 配置。远端工作进程由 `python3` 直接启动，脚本从连接的标准输入加载到远端进程。 [SSH 使用说明](../../README.zh-CN.md#ssh-远程日志) · [会话](../../LogRAM/SshSession.cs)
 2. 用户浏览目录或输入路径。`list` 支持路径前缀，最多返回 1000 项。`open` 以登录用户权限只读打开普通文件，检查内存后扫描得到行索引和最长行。`SshLogDocument` 将元数据、页、结果和 `refresh` 状态适配到共用文档接口。 [适配器](../../LogRAM/SshLogDocument.cs) · [远端工作进程](../../LogRAM/Remote/ssh_agent.py)
 3. 原文读取使用行号，查询和追加索引在远端执行。客户端使用返回的匹配行号跳转原文。关闭标签或退出释放该 SSH 会话和远端文件。 [文档接口](../../LogRAM.Core/ILogDocument.cs) · [领域规则](../DOMAIN.md#规则)
 
