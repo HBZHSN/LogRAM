@@ -21,3 +21,7 @@ project.lock.json
 
 # Local planning notes
 VISIBILITY_OPTIMIZATION_LIST.md
+
+# Generated static site & local packaging outputs
+site/_site/
+artifacts/
