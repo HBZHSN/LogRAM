@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -19,7 +20,9 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
     public LogTextEncoding EncodingKind { get; private set; }
     internal long MatchCount { get; private set; }
     internal int ReturnedCount { get; private set; }
-    private readonly HashSet<long> _returnedMatches = new();
+    internal bool HasMoreSearchResults => _searchQuery is not null && ReturnedCount < MatchCount;
+    private LogQuery? _searchQuery;
+    private long _lastReturnedLine;
     private long _searchedThrough;
     private bool _lastLineMatched;
 
@@ -59,50 +62,86 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
             FileSize = result.NewFileSize;
             LineCount = result.NewLineCount;
         }
+        else _searchQuery = null;
         return result;
     }
 
-    private async Task<LogSearchSummary> SearchCoreAsync(string pattern, bool useRegex, bool caseSensitive,
-        IReadOnlyList<string> includes, IReadOnlyList<string> excludes, long startLine,
+    private Task<JsonElement> RequestSearchAsync(LogQuery query, long startLine, int maxResults, bool pageOnly,
+        CancellationToken token, IProgress<LogSearchProgress>? progress = null) =>
+        session.RequestAsync("search", new
+        {
+            pattern = query.Pattern ?? "", query.UseRegex, query.CaseSensitive, includes = query.IncludeAny, excludes = query.Exclude,
+            startLine, maxResults, pageOnly
+        }, token, progress);
+
+    private static LogSearchResult[] ReadSearchResults(JsonElement data) =>
+        data.GetProperty("results").EnumerateArray().Select(item => new LogSearchResult(
+            item.GetProperty("lineNumber").GetInt64(), item.GetProperty("offset").GetInt64(), item.GetProperty("text").GetString()!)).ToArray();
+
+    private void AdvanceSearchPage(LogSearchResult[] results)
+    {
+        ReturnedCount += results.Length;
+        if (results.Length > 0) _lastReturnedLine = results[^1].LineNumber;
+    }
+
+    internal async Task<IReadOnlyList<LogSearchResult>> LoadNextSearchPageAsync(CancellationToken token)
+    {
+        if (_searchQuery is not { } query || !HasMoreSearchResults) return [];
+        var data = await RequestSearchAsync(query, _lastReturnedLine + 1, 1000, pageOnly: true, token).ConfigureAwait(false);
+        var results = ReadSearchResults(data);
+        if (results.Length == 0 || ReturnedCount + results.LongLength > MatchCount)
+            throw new IOException(Loc.S.SshSearchChanged);
+        AdvanceSearchPage(results);
+        return results;
+    }
+
+    private async Task<LogSearchSummary> SearchCoreAsync(LogQuery query, long startLine,
         Action<IReadOnlyList<LogSearchResult>> onBatch, IProgress<LogSearchProgress>? progress, CancellationToken token, bool incremental = false)
     {
-        var maxResults = incremental ? Math.Min(1000, 1000 - _returnedMatches.Count + 1) : 1000;
-        var data = await session.RequestAsync("search", new { pattern, useRegex, caseSensitive, includes, excludes, startLine, maxResults }, token, progress).ConfigureAwait(false);
-        if (!incremental) _returnedMatches.Clear();
-        else _returnedMatches.Remove(startLine);
-        var results = data.GetProperty("results").EnumerateArray().Select(item => new LogSearchResult(
-            item.GetProperty("lineNumber").GetInt64(), item.GetProperty("offset").GetInt64(), item.GetProperty("text").GetString()!)).ToArray();
-        MatchCount = (incremental && startLine == _searchedThrough ? MatchCount - (_lastLineMatched ? 1 : 0) : 0)
+        if (!incremental)
+        {
+            _searchQuery = null;
+            MatchCount = ReturnedCount = 0;
+            _lastReturnedLine = 0;
+        }
+
+        // Keep the loaded results contiguous when live refresh finds matches beyond an unloaded page.
+        var maxResults = incremental && HasMoreSearchResults ? 0 : 1000;
+        var data = await RequestSearchAsync(query, startLine, maxResults, pageOnly: false, token, progress).ConfigureAwait(false);
+        var results = ReadSearchResults(data);
+        if (incremental && _lastReturnedLine == startLine)
+        {
+            ReturnedCount--;
+            _lastReturnedLine = startLine - 1;
+        }
+        MatchCount = (incremental && startLine == Math.Max(1, _searchedThrough) ? MatchCount - (_lastLineMatched ? 1 : 0) : 0)
             + data.GetProperty("matchCount").GetInt64();
         _searchedThrough = LineCount;
         _lastLineMatched = data.GetProperty("lastLineMatched").GetBoolean();
-        var accepted = new List<LogSearchResult>();
-        foreach (var result in results)
-        {
-            if (!_returnedMatches.Contains(result.LineNumber) && _returnedMatches.Count >= 1000) continue;
-            _returnedMatches.Add(result.LineNumber);
-            accepted.Add(result);
-        }
-        ReturnedCount = _returnedMatches.Count;
-        onBatch(accepted);
+        _searchQuery = query;
+        AdvanceSearchPage(results);
+        onBatch(results);
         return new LogSearchSummary(MatchCount);
     }
 
     public Task<LogSearchSummary> SearchAsync(string pattern, bool useRegex, bool caseSensitive,
         Action<IReadOnlyList<LogSearchResult>> onBatch, IProgress<LogSearchProgress>? progress, CancellationToken cancellationToken) =>
-        SearchCoreAsync(pattern, useRegex, caseSensitive, [], [], 1, onBatch, progress, cancellationToken);
+        SearchCoreAsync(new LogQuery { Pattern = pattern, UseRegex = useRegex, CaseSensitive = caseSensitive }, 1, onBatch, progress, cancellationToken);
 
     public Task<LogSearchSummary> AdvancedSearchAsync(IReadOnlyList<string> includeTerms, IReadOnlyList<string> excludeTerms,
         bool caseSensitive, Action<IReadOnlyList<LogSearchResult>> onBatch, IProgress<LogSearchProgress>? progress, CancellationToken cancellationToken) =>
-        SearchCoreAsync("", false, caseSensitive, includeTerms, excludeTerms, 1, onBatch, progress, cancellationToken);
+        SearchCoreAsync(new LogQuery { IncludeAny = includeTerms.ToArray(), Exclude = excludeTerms.ToArray(), CaseSensitive = caseSensitive },
+            1, onBatch, progress, cancellationToken);
 
     public Task<LogSearchSummary> SearchLinesAsync(long firstLineNumber, string pattern, bool useRegex, bool caseSensitive,
         Action<IReadOnlyList<LogSearchResult>> onBatch, CancellationToken cancellationToken) =>
-        SearchCoreAsync(pattern, useRegex, caseSensitive, [], [], firstLineNumber, onBatch, null, cancellationToken, incremental: true);
+        SearchCoreAsync(new LogQuery { Pattern = pattern, UseRegex = useRegex, CaseSensitive = caseSensitive },
+            firstLineNumber, onBatch, null, cancellationToken, incremental: true);
 
     public Task<LogSearchSummary> AdvancedSearchLinesAsync(long firstLineNumber, IReadOnlyList<string> includeTerms,
         IReadOnlyList<string> excludeTerms, bool caseSensitive, Action<IReadOnlyList<LogSearchResult>> onBatch, CancellationToken cancellationToken) =>
-        SearchCoreAsync("", false, caseSensitive, includeTerms, excludeTerms, firstLineNumber, onBatch, null, cancellationToken, incremental: true);
+        SearchCoreAsync(new LogQuery { IncludeAny = includeTerms.ToArray(), Exclude = excludeTerms.ToArray(), CaseSensitive = caseSensitive },
+            firstLineNumber, onBatch, null, cancellationToken, incremental: true);
 
     public void Dispose() => session.Dispose();
 }

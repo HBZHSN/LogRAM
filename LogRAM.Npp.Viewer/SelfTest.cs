@@ -266,7 +266,8 @@ internal static class SelfTest
             Pump(viewer.OpenFileAsync(first, LogTextEncoding.Utf8));
             Check(Field<LogSession>(viewer, "_current").Document.EncodingKind == LogTextEncoding.Utf8 && query.Text == "error", "encoding switch preserves query");
 
-            var sshSample = CreateFile(directory, "sample.log", "INFO one\nERROR remote\n中文 tail\n");
+            var sshSample = CreateFile(directory, "sample.log", "INFO one\nERROR remote\n中文 tail\n"
+                + string.Concat(Enumerable.Range(1, 2105).Select(index => $"PAGE {index:D4}\n")));
             CreateFile(directory, "sample-extra.log", "INFO two\n");
             using var remoteWorker = PumpResult(StartSshWorkerAsync());
             var remoteDoc = new SshLogDocument(new SshTarget(SshConfig.DefaultPath, "linux-prod", sshSample), remoteWorker);
@@ -279,6 +280,16 @@ internal static class SelfTest
             query.Text = "error";
             Pump((Task)Call(viewer, "SearchAsync")!);
             Check(Field<LogSession>(viewer, "_current").MatchCount == 1 && Field<LogSession>(viewer, "_current").GetResultLineText(0) == "ERROR remote", "UI remote search");
+            query.Text = "^PAGE \\d+$";
+            Field<ToolStripButton>(viewer, "_regex").Checked = true;
+            Pump((Task)Call(viewer, "SearchAsync")!);
+            var paged = Field<LogSession>(viewer, "_current");
+            Check(paged.MatchCount == 1000 && paged.TotalMatchCount == 2105, "remote results initially show one page");
+            Pump((Task)Call(viewer, "ScrollResultsToAsync", 1000L)!);
+            Check(paged.MatchCount == 2000 && paged.GetResultLineText(1000) == "PAGE 1001", "scroll shows the first result after 1000");
+            Pump((Task)Call(viewer, "ScrollResultsToAsync", 2105L)!);
+            Check(paged.MatchCount == 2105 && paged.GetResultLineText(2104) == "PAGE 2105" &&
+                  Enumerable.Range(0, 2105).All(index => paged.MatchLine(index) == index + 4), "remote scrolling reaches every result in order");
             Call(viewer, "DocumentStatus");
             Check(Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("linux-prod"), "status bar shows remote host and memory");
 
@@ -322,7 +333,7 @@ internal static class SelfTest
             Check((bool)Call(viewer, "ProcessCmdKey", message, Keys.Control | Keys.Alt | Keys.M)!, "remapped shortcut is handled");
             Application.DoEvents();
             Check(parent.ReturnRequested, "remapped shortcut requests return to NPP");
-            Console.WriteLine("PASS: two-pane toolbar layout, host file shortcuts/encoding, UI search/history, isolated multi-file state and workspace shortcut.");
+            Console.WriteLine("PASS: toolbar layout, host shortcuts/encoding, UI search/history, SSH result scrolling, session isolation and workspace shortcut.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

@@ -315,7 +315,7 @@ internal sealed partial class ViewerForm
         }
     }
 
-    private void ExecuteResultFind(bool navigateToSource, int preferredResultIndex = -1)
+    private void ExecuteResultFind(bool navigateToSource, int preferredResultIndex = -1, bool revealMatch = true)
     {
         _resultFindDirty = false;
         _resultFindDebounce.Stop();
@@ -326,7 +326,7 @@ internal sealed partial class ViewerForm
         }
 
         var count = _current.UpdateResultFindMatches(_resultFindInput.Text, _resultFindCase.Checked, preferredResultIndex);
-        if (count > 0) RevealCurrentResultFindMatch(navigateToSource);
+        if (count > 0 && revealMatch) RevealCurrentResultFindMatch(navigateToSource);
         else _results.Invalidate();
         UpdateResultFindUi();
     }

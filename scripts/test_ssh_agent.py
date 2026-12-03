@@ -81,15 +81,32 @@ class AgentTests(unittest.TestCase):
         response = self.search(pattern="error")
         self.assertEqual(2005, response["matchCount"])
         self.assertEqual(1000, len(response["results"]))
+        numbers = [result["lineNumber"] for result in response["results"]]
+        for count in (1000, 5):
+            page = self.search(pattern="error", startLine=numbers[-1] + 1, pageOnly=True)
+            self.assertEqual(count, len(page["results"]))
+            numbers.extend(result["lineNumber"] for result in page["results"])
+            self.assertEqual(numbers[-1] * len(b"error\n"), self.agent.file.tell())
+        self.assertEqual(list(range(1, 2006)), numbers)
         self.assertEqual(0, len(self.search(pattern="error", maxResults=0)["results"]))
         self.agent.close()
-        self.open((b"error " + b"x" * 20000 + b"\n") * 150)
+        self.open((b"info\n" + b"\t" * 20000 + b" error\n") * 150)
         response = self.search(pattern="error")
         self.assertEqual(150, response["matchCount"])
-        self.assertLess(len(json.dumps(response)), worker.MAX_REPLY_BYTES + 10000)
         self.assertIn("[truncated]", response["results"][0]["text"])
+        self.assertLess(len(response["results"]), 150)
+        numbers = []
+        while len(numbers) < 150:
+            self.assertTrue(response["results"])
+            self.assertLess(len(json.dumps(response, ensure_ascii=False, separators=(",", ":")).encode()),
+                            worker.MAX_REPLY_BYTES + 256)
+            numbers.extend(result["lineNumber"] for result in response["results"])
+            if len(numbers) < 150:
+                response = self.search(pattern="error", startLine=numbers[-1] + 1, pageOnly=True)
+        self.assertEqual(list(range(2, 301, 2)), numbers)
         page = self.agent.read(dict(startLine=1, maxLines=500), self.cancel)
-        self.assertLess(len(json.dumps(page)), worker.MAX_REPLY_BYTES + 10000)
+        self.assertLessEqual(sum(len(line["text"].encode("utf-8")) + 100 for line in page["lines"]), worker.MAX_REPLY_BYTES)
+        self.assertIn("[truncated]", page["lines"][1]["text"])
 
     def test_directory_and_cancellation_validation(self):
         self.open(b"error\n")

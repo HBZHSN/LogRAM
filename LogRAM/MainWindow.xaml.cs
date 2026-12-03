@@ -196,7 +196,8 @@ public sealed partial class MainWindow : Window
     private ScrollViewer? _searchContentScrollViewer;
     private AppTheme _currentTheme = AppTheme.Dark;
     private bool _isUpdatingThemeToggle;
-    private readonly AppSettings _settings = AppSettings.Load();
+    private readonly AppSettings _settings;
+    private readonly bool _persistSettings;
     private FontFamily _editorFontFamily = new(DefaultEditorFontFamily);
     private double _editorFontSize = DefaultEditorFontSize;
     private bool _isUpdatingFontSettings;
@@ -211,8 +212,12 @@ public sealed partial class MainWindow : Window
     private bool _isRestoringAfterInactivity;
     private SearchCriteria? _activeSearchCriteria;
 
-    public MainWindow()
+    public MainWindow() : this(persistSettings: true) { }
+
+    internal MainWindow(bool persistSettings)
     {
+        _persistSettings = persistSettings;
+        _settings = persistSettings ? AppSettings.Load() : new AppSettings();
         InitializeComponent();
 
         DocumentTabsListBox.ItemsSource = _tabs;
@@ -599,6 +604,13 @@ public sealed partial class MainWindow : Window
 
         if (HandleSearchPaneKeyDown(e))
         {
+            return;
+        }
+
+        if (_document is SshLogDocument && SearchContentBox.IsKeyboardFocused && e.Key is Key.PageDown or Key.PageUp)
+        {
+            ScrollSearchByLines(e.Key == Key.PageDown ? _searchPageLineCount : -_searchPageLineCount);
+            e.Handled = true;
             return;
         }
 
@@ -1257,7 +1269,7 @@ public sealed partial class MainWindow : Window
         _settings.FontFamily = _editorFontFamily.Source;
         _settings.FontSize = _editorFontSize;
         _settings.IsDarkTheme = _currentTheme == AppTheme.Dark;
-        _settings.Save();
+        if (_persistSettings) _settings.Save();
     }
 
     private void SaveRecentFile(string filePath)
@@ -2075,33 +2087,27 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (document is SshLogDocument && _searchResultsByLineNumber.Remove(firstLineNumber, out var previous))
-        {
-            _searchResultLineNumbers.Remove(firstLineNumber);
-            _searchResults.Remove(previous);
-            RefreshSearchTextBoxes();
-        }
+        Task? resultUpdate = null;
+        void AddBatch(IReadOnlyList<LogSearchResult> batch) => resultUpdate = AddSearchResultBatchCore(
+            batch, followWhenAtEnd: true, replaceLine: document is SshLogDocument ? firstLineNumber : null);
 
         using var cts = new CancellationTokenSource();
-        if (criteria.AdvancedQuery is not null)
-        {
-            await document.AdvancedSearchLinesAsync(
+        await (criteria.AdvancedQuery is not null
+            ? document.AdvancedSearchLinesAsync(
                 firstLineNumber,
                 criteria.AdvancedQuery.Includes,
                 criteria.AdvancedQuery.Excludes,
                 criteria.CaseSensitive,
-                AddLiveSearchResultBatch,
-                cts.Token);
-            return;
-        }
-
-        await document.SearchLinesAsync(
-            firstLineNumber,
-            criteria.Pattern,
-            criteria.UseRegex,
-            criteria.CaseSensitive,
-            AddLiveSearchResultBatch,
-            cts.Token);
+                AddBatch,
+                cts.Token)
+            : document.SearchLinesAsync(
+                firstLineNumber,
+                criteria.Pattern,
+                criteria.UseRegex,
+                criteria.CaseSensitive,
+                AddBatch,
+                cts.Token));
+        if (resultUpdate is not null) await resultUpdate;
     }
 
     private bool IsLogViewAtTail(ILogDocument document)
@@ -2383,6 +2389,8 @@ public sealed partial class MainWindow : Window
             }
         });
         var stopwatch = Stopwatch.StartNew();
+        Task? resultUpdate = null;
+        void AddBatch(IReadOnlyList<LogSearchResult> batch) => resultUpdate = AddSearchResultBatchCore(batch, followWhenAtEnd: false);
 
         try
         {
@@ -2391,25 +2399,26 @@ public sealed partial class MainWindow : Window
                     advancedQuery.Includes,
                     advancedQuery.Excludes,
                     criteria.CaseSensitive,
-                    AddSearchResultBatch,
+                    AddBatch,
                     progress,
                     searchCts.Token)
                 : document.SearchAsync(
                     criteria.Pattern,
                     criteria.UseRegex,
                     criteria.CaseSensitive,
-                    AddSearchResultBatch,
+                    AddBatch,
                     progress,
                     searchCts.Token);
 
             var summary = await searchTask;
+            if (resultUpdate is not null) await resultUpdate;
 
             stopwatch.Stop();
             _activeSearchCriteria = criteria;
             SaveSearchHistory(criteria.Pattern);
             SearchProgressBar.Value = 100;
             SearchStatusTextBlock.Text = Loc.S.SearchDone(summary.MatchCount, stopwatch.Elapsed.TotalSeconds);
-            SearchResultStatusTextBlock.Text = FormatSearchResultCount(document is SshLogDocument remote ? remote.ReturnedCount : summary.MatchCount);
+            SearchResultStatusTextBlock.Text = FormatSearchResultCount(_searchResults.Count);
         }
         catch (OperationCanceledException)
         {
@@ -2441,25 +2450,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void AddSearchResultBatch(IReadOnlyList<LogSearchResult> batch)
-    {
-        AddSearchResultBatchCore(batch, followWhenAtEnd: false);
-    }
-
-    private void AddLiveSearchResultBatch(IReadOnlyList<LogSearchResult> batch)
-    {
-        AddSearchResultBatchCore(batch, followWhenAtEnd: true);
-    }
-
-    private void AddSearchResultBatchCore(IReadOnlyList<LogSearchResult> batch, bool followWhenAtEnd)
+    private Task AddSearchResultBatchCore(IReadOnlyList<LogSearchResult> batch, bool followWhenAtEnd, long? replaceLine = null)
     {
         var targetTab = _currentTab;
         if (targetTab is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _ = Dispatcher.InvokeAsync(() =>
+        return Dispatcher.InvokeAsync(() =>
         {
             if (!_tabs.Contains(targetTab))
             {
@@ -2471,6 +2470,12 @@ public sealed partial class MainWindow : Window
             var searchResults = targetTab.SearchResults;
             var wasAtEnd = searchResults.Count == 0 ||
                            searchTopIndex >= Math.Max(0, searchResults.Count - _searchPageLineCount);
+            var removed = false;
+            if (replaceLine is { } line && targetTab.SearchResultsByLineNumber.Remove(line, out var previous))
+            {
+                targetTab.SearchResultLineNumbers.Remove(line);
+                removed = searchResults.Remove(previous);
+            }
             var added = new List<LogSearchResult>(batch.Count);
             var refreshedExisting = false;
 
@@ -2498,7 +2503,7 @@ public sealed partial class MainWindow : Window
                 }
             }
 
-            if ((added.Count > 0 || refreshedExisting) && isActive)
+            if ((added.Count > 0 || refreshedExisting || removed) && isActive)
             {
                 _searchTopIndex = searchTopIndex;
                 RefreshSearchTextBoxes();
@@ -2507,11 +2512,51 @@ public sealed partial class MainWindow : Window
                 SearchResultStatusTextBlock.Text = FormatSearchResultCount(searchResults.Count);
                 if (followWhenAtEnd)
                 {
-                    RefreshResultFindAfterLiveBatch();
+                    RefreshResultFindAfterBatch();
                 }
                 UpdateControlState();
             }
-        }, DispatcherPriority.Background);
+        }, DispatcherPriority.Background).Task;
+    }
+
+    private async Task LoadMoreSearchResultsAsync(long requestedTop)
+    {
+        if (_isOpening || _isSearching || _isRefreshingLive || _activeSearchCriteria is null ||
+            _document is not SshLogDocument { HasMoreSearchResults: true } remote)
+        {
+            return;
+        }
+
+        using var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        _isSearching = true;
+        var previousStatus = SearchStatusTextBlock.Text;
+        var previousTop = _searchTopIndex;
+        SearchStatusTextBlock.Text = Loc.S.SshLoadingResults;
+        UpdateControlState();
+        try
+        {
+            var batch = await remote.LoadNextSearchPageAsync(cts.Token);
+            await AddSearchResultBatchCore(batch, followWhenAtEnd: false);
+            if (_searchTopIndex == previousTop) SetSearchTopIndex(requestedTop, loadAtEnd: false);
+            SearchStatusTextBlock.Text = previousStatus;
+        }
+        catch (OperationCanceledException)
+        {
+            SearchStatusTextBlock.Text = previousStatus;
+        }
+        catch (Exception ex)
+        {
+            SearchStatusTextBlock.Text = Loc.S.SearchFailedTitle;
+            await ShowErrorAsync(Loc.S.SearchFailedTitle, DescribeException(ex));
+        }
+        finally
+        {
+            _searchCts = null;
+            _isSearching = false;
+            RefreshResultFindAfterBatch(revealMatch: false);
+            UpdateControlState();
+        }
     }
 
     private string FormatSearchResultCount(long returned) => _document is SshLogDocument remote
@@ -2847,7 +2892,7 @@ public sealed partial class MainWindow : Window
 
     private void SearchGrid_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (!CanScrollSearch() || e.Delta == 0)
+        if (e.Delta == 0 || (!CanScrollSearch() && _document is not SshLogDocument { HasMoreSearchResults: true }))
         {
             return;
         }
@@ -2864,21 +2909,22 @@ public sealed partial class MainWindow : Window
 
     private void ScrollSearchByLines(long lineDelta)
     {
-        if (lineDelta == 0)
-        {
-            return;
-        }
+        if (lineDelta != 0) SetSearchTopIndex(_searchTopIndex + lineDelta, loadAtEnd: lineDelta > 0);
+    }
 
+    private void SetSearchTopIndex(long requestedTop, bool loadAtEnd)
+    {
         var maxTopIndex = Math.Max(0, _searchResults.Count - _searchPageLineCount);
-        var target = (int)Math.Clamp((long)_searchTopIndex + lineDelta, 0, maxTopIndex);
-        if (target == _searchTopIndex)
+        var target = (int)Math.Clamp(requestedTop, 0, maxTopIndex);
+        if (target != _searchTopIndex)
         {
-            return;
+            _searchTopIndex = target;
+            RefreshSearchTextBoxes();
+            UpdateSearchScrollThumb();
         }
 
-        _searchTopIndex = target;
-        RefreshSearchTextBoxes();
-        UpdateSearchScrollThumb();
+        if (loadAtEnd && target >= maxTopIndex - _searchPageLineCount)
+            _ = LoadMoreSearchResultsAsync(requestedTop);
     }
 
     private void SearchScrollTrack_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -2949,15 +2995,7 @@ public sealed partial class MainWindow : Window
             ? 0
             : (int)Math.Clamp(Math.Round(thumbTop / maxThumbTop * maxValue), 0, maxValue);
 
-        if (target == _searchTopIndex)
-        {
-            UpdateSearchScrollThumb();
-            return;
-        }
-
-        _searchTopIndex = target;
-        RefreshSearchTextBoxes();
-        UpdateSearchScrollThumb();
+        SetSearchTopIndex(target, loadAtEnd: target >= _searchTopIndex);
     }
 
     private bool CanScrollSearch()

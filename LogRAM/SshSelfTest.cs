@@ -65,7 +65,21 @@ internal static class SshSelfTest
             await large.OpenAsync(LogTextEncoding.Utf8, default);
             matches.Clear();
             summary = await large.SearchAsync("error", false, false, matches.AddRange, null, default);
-            Check(summary.MatchCount == 300000 && matches.Count == 1000, "remote results stay bounded while the full count is retained");
+            Check(summary.MatchCount == 300000 && matches.Count == 1000 && large.HasMoreSearchResults,
+                "the first search page is bounded while retaining the full count");
+            await File.AppendAllTextAsync(largePath, "ERROR appended\n");
+            var grown = await large.RefreshAsync();
+            await large.SearchLinesAsync(grown.OldLineCount, "error", false, false, matches.AddRange, default);
+            Check(large.MatchCount == 300001 && matches.Count == 1000, "live refresh counts new matches after pending pages");
+            try
+            {
+                await large.LoadNextSearchPageAsync(new CancellationToken(canceled: true));
+                throw new Exception("Search page cancellation ignored");
+            }
+            catch (OperationCanceledException) { }
+            var next = await large.LoadNextSearchPageAsync(default);
+            Check(next.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(1001, 1000).Select(line => (long)line)) &&
+                  large.MatchCount == 300001 && large.ReturnedCount == 2000, "retry returns the next page in order after cancellation");
             using var cancel = new CancellationTokenSource();
             try
             {
@@ -73,6 +87,7 @@ internal static class SshSelfTest
                 throw new Exception("Cancellation ignored");
             }
             catch (OperationCanceledException) { }
+            Check(!large.HasMoreSearchResults, "a cancelled new query clears the previous search cursor");
             Check((await large.ReadPageAsync(200000, 1, default)).Lines[0].LineNumber == 200000, "cancellation drains its response before the next request");
             Check((await File.ReadAllTextAsync(path)).StartsWith(content, StringComparison.Ordinal), "source log remains intact");
 
@@ -104,7 +119,12 @@ internal static class SshSelfTest
                 Check((await live.ReadPageAsync(600003, 1, default)).Lines.Single().Text == "ERROR last", "real SSH last-page read");
                 matches.Clear();
                 Check((await live.SearchAsync("error", false, false, matches.AddRange, null, default)).MatchCount == 2 && matches.Count == 2, "real SSH remote search");
-                Console.WriteLine("PASS: real OpenSSH connection, remote Linux Python worker, metadata, paging and search (7.2 MB remote fixture).");
+                matches.Clear();
+                var linuxSummary = await live.SearchAsync("info", false, false, matches.AddRange, null, default);
+                var linuxNext = await live.LoadNextSearchPageAsync(default);
+                Check(linuxSummary.MatchCount > 2000 && matches.Count == 1000 && linuxNext.Count == 1000 &&
+                      linuxNext[0].LineNumber > matches[^1].LineNumber, "real SSH search continuation");
+                Console.WriteLine("PASS: real OpenSSH connection, remote Linux Python worker, metadata, paging and continued search.");
             }
             Console.WriteLine("PASS: SSH config, worker bootstrap, listing, paging, search, live refresh, limits, cancellation, error recovery and local document regression.");
             return 0;

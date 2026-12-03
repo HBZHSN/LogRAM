@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -19,13 +20,14 @@ internal static class SshUiSelfTest
     {
         Directory.CreateDirectory(outputPath);
         var path = Path.Combine(outputPath, "sample.log");
-        await File.WriteAllTextAsync(path, "INFO first\nERROR first\nINFO middle\n中文错误\nERROR last\n");
+        await File.WriteAllTextAsync(path, "INFO first\nERROR first\nINFO middle\n中文错误\nERROR last\n"
+            + string.Concat(Enumerable.Range(1, 2105).Select(index => $"PAGE {index:D4}\n")));
         await File.WriteAllTextAsync(Path.Combine(outputPath, "sample-other.log"), "INFO other\n");
         MainWindow? window = null;
         SshOpenDialog? dialog = null;
         try
         {
-            window = new MainWindow { Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false, Width = 1100, Height = 700 };
+            window = new MainWindow(persistSettings: false) { Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false, Width = 1100, Height = 700 };
             window.Show();
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(Get<TextBlock>(window, "MemoryStatusTextBlock").ToolTip?.ToString() == Loc.S.LocalMemoryTip, "local process memory is shown before opening a file");
@@ -43,7 +45,8 @@ internal static class SshUiSelfTest
             Check(remote.MemoryStatus is { ProcessBytes: > 0, AvailableBytes: >= 0 }, "remote memory values are measured");
             var expectedMemory = Loc.S.MemoryActive((string)Call(window, "FormatBytes", remote.MemoryStatus!.AvailableBytes)!, (string)Call(window, "FormatBytes", remote.MemoryUsage)!);
             Check(Get<TextBlock>(window, "MemoryStatusTextBlock").Text == expectedMemory, "footer uses the selected remote host and worker rather than local memory");
-            await remote.SearchAsync("error", false, false, batch => Call(window, "AddSearchResultBatch", batch), null, default);
+            Get<TextBox>(window, "SearchTextBox").Text = "error";
+            await (Task)Call(window, "StartSearchAsync")!;
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(Get<TextBox>(window, "SearchContentBox").Text.Contains("ERROR last"), "remote search results rendered");
             Check(Get<TextBlock>(window, "SearchResultStatusTextBlock").ToolTip?.ToString()?.Contains("1 MiB") == true, "remote result limit is visible");
@@ -59,6 +62,20 @@ internal static class SshUiSelfTest
             Check(Get<Button>(window, "SshButton").IsEnabled, "SSH control remains enabled at minimum width");
             Check(Math.Abs(memoryLabel.TranslatePoint(new Point(memoryLabel.ActualWidth / 2, 0), root).X - root.ActualWidth / 2) <= 1, "remote memory uses the same centered display at minimum width");
             Snapshot(window, Path.Combine(outputPath, "ssh-client-narrow.png"));
+
+            var sshResults = Get<RangeObservableCollection<LogSearchResult>>(window, "_searchResults");
+            Get<TextBox>(window, "SearchTextBox").Text = "in(page);notin(skip)";
+            await (Task)Call(window, "StartSearchAsync")!;
+            Check(sshResults.Count == 1000 && remote.MatchCount == 2105, "SSH search initially renders one batch");
+            Get<TextBox>(window, "SearchTextBox").Text = "different unsubmitted query";
+            Call(window, "SetSearchScrollFromThumbTop", Get<FrameworkElement>(window, "SearchScrollTrack").ActualHeight);
+            await WaitUntilAsync(() => sshResults.Count == 2000 && !Get<bool>(window, "_isSearching"));
+            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -48000) { RoutedEvent = Mouse.PreviewMouseWheelEvent };
+            Get<Grid>(window, "SearchGrid").RaiseEvent(wheel);
+            await WaitUntilAsync(() => sshResults.Count == 2105 && !Get<bool>(window, "_isSearching"));
+            Check(sshResults.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(6, 2105).Select(line => (long)line)) &&
+                  Get<TextBox>(window, "SearchContentBox").Text.Contains("PAGE 2105") && !remote.HasMoreSearchResults,
+                  "scrollbar and wheel load successive pages of the submitted query");
 
             // Verify Requirement 1 (TextBox leading whitespace fix), Requirement 2 (case-insensitive advanced search),
             // Requirement 3 (line-number pinning to right pane), and Requirement 4 (Ctrl+F in-results find + All + tab switching).
@@ -195,7 +212,7 @@ internal static class SshUiSelfTest
             window.Close();
             window = null;
             Check(!session.IsConnected && !browser.IsConnected, "closing windows releases workers");
-            File.WriteAllText(Path.Combine(outputPath, "result.txt"), "PASS: live path-prefix filtering/cancellation, file selection, local/remote measured memory, remote tabs, rendered paging/search, limits, minimum-width toolbar and worker cleanup.");
+            File.WriteAllText(Path.Combine(outputPath, "result.txt"), "PASS: live path-prefix filtering/cancellation, file selection, local/remote measured memory, remote tabs, scroll-triggered search pages, minimum-width toolbar and worker cleanup.");
             return 0;
         }
         catch (Exception ex)

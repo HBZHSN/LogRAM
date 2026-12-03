@@ -84,7 +84,7 @@ internal sealed partial class ViewerForm : Form
         };
         _results.CellClick += (_, e) => HandleResultsCellClick(e);
         _sourceScroll.Scroll += (_, _) => { if (!_updating && _current is not null) { _current.SourceTop = _sourceScroll.Value + 1L; UpdatePages(); } };
-        _resultsScroll.Scroll += (_, _) => { if (!_updating && _current is not null) { _current.ResultsTop = _resultsScroll.Value; UpdatePages(); } };
+        _resultsScroll.Scroll += async (_, e) => { if (!_updating) await ScrollResultsToAsync(e.NewValue); };
         _source.MouseWheel += (_, e) => ScrollPage(false, -Math.Sign(e.Delta) * 3);
         _results.MouseWheel += (_, e) => ScrollPage(true, -Math.Sign(e.Delta) * 3);
         _split.Panel1.Resize += (_, _) => UpdatePages();
@@ -541,9 +541,46 @@ internal sealed partial class ViewerForm : Form
     private void ScrollPage(bool results, int delta)
     {
         if (_current is null) return;
-        if (results) _current.ResultsTop = (int)Math.Clamp((long)_current.ResultsTop + delta, 0, Math.Max(0, _current.MatchCount - VisibleRows(_results)));
-        else _current.SourceTop = Math.Clamp(_current.SourceTop + delta, 1, Math.Max(1, _current.Document.LineCount - VisibleRows(_source) + 1));
+        if (results)
+        {
+            _ = ScrollResultsToAsync((long)_current.ResultsTop + delta);
+            return;
+        }
+        _current.SourceTop = Math.Clamp(_current.SourceTop + delta, 1, Math.Max(1, _current.Document.LineCount - VisibleRows(_source) + 1));
         UpdatePages();
+    }
+
+    private async Task ScrollResultsToAsync(long requestedTop)
+    {
+        if (_current is not { } session) return;
+        var rows = VisibleRows(_results);
+        var previousTop = session.ResultsTop;
+        session.ResultsTop = (int)Math.Clamp(requestedTop, 0, Math.Max(0, session.MatchCount - rows));
+        UpdatePages();
+        if (requestedTop < previousTop || _busy || _dialogOpen || session.RemoteDocument?.HasMoreSearchResults != true ||
+            session.ResultsTop < session.MatchCount - 2L * rows) return;
+
+        await RunOperationAsync(async token =>
+        {
+            if (_current != session || session.RemoteDocument?.HasMoreSearchResults != true ||
+                session.ResultsTop < session.MatchCount - 2L * rows) return;
+
+            var topAtRequest = session.ResultsTop;
+            var status = _status.Text;
+            var showingDocumentStatus = _showingDocumentStatus;
+            SetTransientStatus(Loc.S.SshLoadingResults);
+            await session.LoadNextSearchPageAsync(token);
+            if (_closing) return;
+            if (session.ResultsTop == topAtRequest)
+                session.ResultsTop = (int)Math.Clamp(requestedTop, 0, Math.Max(0, session.MatchCount - rows));
+            if (session.IsResultFindOpen && !string.IsNullOrEmpty(session.ResultFindQuery))
+            {
+                var preferred = session.CurrentResultFindIndex >= 0 ? session.ResultFindMatchAt(session.CurrentResultFindIndex) : -1;
+                ExecuteResultFind(navigateToSource: false, preferredResultIndex: preferred, revealMatch: false);
+            }
+            if (showingDocumentStatus) DocumentStatus();
+            else SetTransientStatus(status ?? "");
+        });
     }
 
     private int _selectedMatch = -1;

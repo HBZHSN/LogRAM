@@ -291,14 +291,14 @@ public sealed partial class MainWindow
         }
     }
 
-    private void RefreshResultFindAfterLiveBatch()
+    private void RefreshResultFindAfterBatch(bool revealMatch = true)
     {
         if (_isResultFindOpen && !string.IsNullOrEmpty(ResultFindTextBox.Text) && !_isSearching)
         {
             var previousResultIndex = _currentResultFindIndex >= 0 && _currentResultFindIndex < _resultFindMatches.Count
                 ? _resultFindMatches[_currentResultFindIndex]
                 : -1;
-            ExecuteResultFind(navigateToSource: false, preferredResultIndex: previousResultIndex);
+            ExecuteResultFind(navigateToSource: false, preferredResultIndex: previousResultIndex, revealMatch: revealMatch);
         }
     }
 
@@ -480,7 +480,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ExecuteResultFind(bool navigateToSource, int preferredResultIndex = -1)
+    private void ExecuteResultFind(bool navigateToSource, int preferredResultIndex = -1, bool revealMatch = true)
     {
         _resultFindDirty = false;
         _resultFindDebounceTimer.Stop();
@@ -541,7 +541,8 @@ public sealed partial class MainWindow
         }
 
         _currentResultFindIndex = chosen;
-        RevealCurrentResultFindMatch(navigateToSource);
+        if (revealMatch) RevealCurrentResultFindMatch(navigateToSource);
+        else ScheduleSearchFindHighlight();
         UpdateResultFindUi();
     }
 

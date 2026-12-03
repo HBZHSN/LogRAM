@@ -297,6 +297,7 @@ class Agent:
         max_results = request.get("maxResults", MAX_RESULTS)
         if not isinstance(max_results, int) or not 0 <= max_results <= MAX_RESULTS:
             raise ValueError("maxResults must be between 0 and 1000")
+        page_only = request.get("pageOnly", False)
         count, results, used, matches = 0, [], 0, False
         last_progress = time.monotonic()
         if first < len(self.starts):
@@ -327,23 +328,26 @@ class Agent:
                        and not any(term in comparable for term in excludes))
             if matches:
                 count += 1
-                # shortcut: return a bounded prefix of matches; add remote result paging if needed.
                 if len(results) < max_results and used < MAX_REPLY_BYTES:
                     clipped = len(raw) > MAX_LINE_BYTES
                     displayed = decode(raw[:MAX_LINE_BYTES], self.encoding, start == 0)
                     if clipped:
                         displayed += " … [truncated]"
-                    cost = len(displayed.encode("utf-8")) + 100
+                    result = dict(lineNumber=index + 1, offset=start, text=displayed)
+                    cost = len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 1
                     if used + cost <= MAX_REPLY_BYTES:
-                        results.append(dict(lineNumber=index + 1, offset=start, text=displayed))
+                        results.append(result)
                         used += cost
                     else:
                         used = MAX_REPLY_BYTES
+                if page_only and (len(results) >= max_results or used >= MAX_REPLY_BYTES):
+                    break
             if time.monotonic() - last_progress >= 0.25:
                 require_memory(WORKING_BYTES + self.longest * 16)
                 progress(dict(bytesRead=self.file.tell(), totalBytes=self.size, matchCount=count))
                 last_progress = time.monotonic()
-        progress(dict(bytesRead=self.size, totalBytes=self.size, matchCount=count))
+        if not page_only:
+            progress(dict(bytesRead=self.size, totalBytes=self.size, matchCount=count))
         return dict(matchCount=count, results=results, lastLineMatched=matches)
 
     def dispatch(self, request, event, progress):

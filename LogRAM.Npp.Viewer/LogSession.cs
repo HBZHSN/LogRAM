@@ -257,20 +257,10 @@ internal sealed class LogSession(ILogDocument document) : IDisposable
             }
             else
             {
-                Action<IReadOnlyList<LogSearchResult>> onBatch = batch =>
-                {
-                    lock (_resultLock)
-                    {
-                        foreach (var item in batch)
-                        {
-                            _matches.Add(item.LineNumber);
-                            _remoteResultTexts[item.LineNumber] = item.Text;
-                        }
-                    }
-                };
+                void OnBatch(IReadOnlyList<LogSearchResult> batch) => AddRemoteMatches(batch);
                 var summary = query.IncludeAny.Count > 0 || query.Exclude.Count > 0
-                    ? await Document.AdvancedSearchAsync(query.IncludeAny, query.Exclude, caseSensitive, onBatch, progress, token)
-                    : await Document.SearchAsync(text, regex, caseSensitive, onBatch, progress, token);
+                    ? await Document.AdvancedSearchAsync(query.IncludeAny, query.Exclude, caseSensitive, OnBatch, progress, token)
+                    : await Document.SearchAsync(text, regex, caseSensitive, OnBatch, progress, token);
                 count = summary.MatchCount;
             }
             TotalMatchCount = count;
@@ -283,6 +273,32 @@ internal sealed class LogSession(ILogDocument document) : IDisposable
             lock (_resultLock) if (TotalMatchCount < _matches.Count) TotalMatchCount = _matches.Count;
             throw;
         }
+    }
+
+    internal async Task LoadNextSearchPageAsync(CancellationToken token)
+    {
+        if (RemoteDocument is { } remote) AddRemoteMatches(await remote.LoadNextSearchPageAsync(token));
+    }
+
+    private void AddRemoteMatches(IReadOnlyList<LogSearchResult> batch, long? replaceFrom = null)
+    {
+        lock (_resultLock)
+        {
+            if (replaceFrom is { } first) RemoveMatchesFrom(first);
+            foreach (var item in batch)
+            {
+                _matches.Add(item.LineNumber);
+                _remoteResultTexts[item.LineNumber] = item.Text;
+            }
+        }
+    }
+
+    private void RemoveMatchesFrom(long first)
+    {
+        var remove = _matches.BinarySearch(first);
+        if (remove < 0) remove = ~remove;
+        for (var i = remove; i < _matches.Count; i++) _remoteResultTexts.Remove(_matches[i]);
+        _matches.RemoveRange(remove, _matches.Count - remove);
     }
 
     internal async Task<LogFileDocument.AppendResult> RefreshAsync(CancellationToken token)
@@ -326,15 +342,9 @@ internal sealed class LogSession(ILogDocument document) : IDisposable
         if (_activeQuery is null || (!appended.HasNewContent && !HasPendingRefresh)) return appended;
         var first = _pendingRefreshFrom ?? Math.Max(1, appended.OldLineCount);
         _pendingRefreshFrom = first;
-        lock (_resultLock)
-        {
-            var remove = _matches.BinarySearch(first);
-            if (remove < 0) remove = ~remove;
-            for (var i = remove; i < _matches.Count; i++) _remoteResultTexts.Remove(_matches[i]);
-            _matches.RemoveRange(remove, _matches.Count - remove);
-        }
         if (Document is LogFileDocument localRefresh)
         {
+            lock (_resultLock) RemoveMatchesFrom(first);
             var query = new LogQuery
             {
                 Pattern = _activeQuery.Pattern, IncludeAny = _activeQuery.IncludeAny, IncludeAll = _activeQuery.IncludeAll,
@@ -348,20 +358,10 @@ internal sealed class LogSession(ILogDocument document) : IDisposable
         }
         else
         {
-            Action<IReadOnlyList<LogSearchResult>> onBatch = batch =>
-            {
-                lock (_resultLock)
-                {
-                    foreach (var item in batch)
-                    {
-                        _matches.Add(item.LineNumber);
-                        _remoteResultTexts[item.LineNumber] = item.Text;
-                    }
-                }
-            };
+            void OnBatch(IReadOnlyList<LogSearchResult> batch) => AddRemoteMatches(batch, replaceFrom: first);
             var summary = _activeQuery.IncludeAny.Count > 0 || _activeQuery.Exclude.Count > 0
-                ? await Document.AdvancedSearchLinesAsync(first, _activeQuery.IncludeAny, _activeQuery.Exclude, _activeQuery.CaseSensitive, onBatch, token)
-                : await Document.SearchLinesAsync(first, _activeQuery.Pattern ?? "", _activeQuery.UseRegex, _activeQuery.CaseSensitive, onBatch, token);
+                ? await Document.AdvancedSearchLinesAsync(first, _activeQuery.IncludeAny, _activeQuery.Exclude, _activeQuery.CaseSensitive, OnBatch, token)
+                : await Document.SearchLinesAsync(first, _activeQuery.Pattern ?? "", _activeQuery.UseRegex, _activeQuery.CaseSensitive, OnBatch, token);
             TotalMatchCount = summary.MatchCount;
         }
         _pendingRefreshFrom = null;
