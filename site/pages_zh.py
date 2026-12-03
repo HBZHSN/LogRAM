@@ -35,8 +35,8 @@ def build_zh_pages(ctx: dict) -> list[dict]:
         {
             "lang": "zh",
             "route": "/zh/",
-            "title": "LogRAM — Windows 高性能大文件日志查看与分析工具（SIMD、Notepad++ 插件、SSH、MCP）",
-            "description": "免费开源的 Windows 数 GB 日志查看器：全内存 SIMD 检索达 35+ GB/s，支持实时跟随、SSH 免下载查 Linux 远程日志、Notepad++ 官方插件、CLI 与 AI Agent MCP 服务。",
+            "title": "LogRAM — Windows 大文件日志查看与搜索工具",
+            "description": "免费开源的 Windows 数 GB 日志查看器：全内存 SIMD 检索达 35+ GB/s，支持实时跟随、SSH 远程 Linux 日志、Notepad++ 官方插件、CLI 与 AI Agent MCP 服务。",
             "jsonld": [software_jsonld(ctx), faq_jsonld(home_faq)],
             "body": f"""
 <section class="hero">
@@ -93,7 +93,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
         {
             "lang": "zh",
             "route": "/zh/large-log-viewer/",
-            "title": "Windows 超大日志文件查看器（1 GB – 10 GB+）— LogRAM",
+            "title": "Windows 超大日志文件查看器（数 GB）— LogRAM",
             "description": "在 Windows 上无卡顿打开与搜索数 GB 日志文件：全内存 SIMD 多核搜索、行号固定时间线、结果内 Ctrl+F 二次查找、UTF-8/GBK 与实时跟随。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
@@ -127,8 +127,8 @@ def build_zh_pages(ctx: dict) -> list[dict]:
         {
             "lang": "zh",
             "route": "/zh/notepad-plus-plus/",
-            "title": "Notepad++ 大文件日志插件（已收录官方 Plugins Admin）— LogRAM",
-            "description": "在 Notepad++ 中无卡顿打开数 GB .log 文件。已通过 PR #1220 与 PR #1301 收录至官方 Plugins Admin（1.5.0），支持 SIMD 检索、SSH 远程日志与行号固定。",
+            "title": "Notepad++ 大文件日志插件（官方收录）— LogRAM",
+            "description": "在 Notepad++ 中无卡顿打开数 GB .log 文件。已收录至官方 Plugins Admin（1.5.0），支持 SIMD 检索、SSH 远程日志、行号固定与实时跟随。",
             "jsonld": [
                 software_jsonld(ctx),
                 faq_jsonld([
@@ -176,8 +176,8 @@ def build_zh_pages(ctx: dict) -> list[dict]:
         {
             "lang": "zh",
             "route": "/zh/ssh-log-viewer/",
-            "title": "Windows SSH 远程 Linux 日志查看器（免下载整份大文件）— LogRAM",
-            "description": "在 Windows 独立 GUI 与 Notepad++ 中直接通过 SSH 浏览、搜索与实时追踪 Linux 远程大日志，免 SFTP 下载、免部署远端服务，带 Linux 与 cgroup 内存保护。",
+            "title": "SSH 远程 Linux 日志查看器（免下载）— LogRAM",
+            "description": "在 Windows GUI 与 Notepad++ 中通过 SSH 直接浏览、搜索与追踪 Linux 远程大日志，免 SFTP 下载与远端部署，带 Linux/cgroup 内存保护。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -218,8 +218,8 @@ def build_zh_pages(ctx: dict) -> list[dict]:
         {
             "lang": "zh",
             "route": "/zh/mcp/",
-            "title": "大文件日志 MCP Server（LogRAM.Mcp）— 面向 AI Agent 的内存日志搜索",
-            "description": "只读、跨平台的内存态 SIMD 日志 MCP 服务，支持 Claude、Codex、Cursor、VS Code。1 GB 缓存检索 27 ms，5 GB 仅 86 ms，read_log 低至 0.15 ms。",
+            "title": "大文件日志 MCP Server（LogRAM.Mcp）",
+            "description": "只读跨平台内存 SIMD 日志 MCP 服务，支持 Claude、Codex、Cursor 与 VS Code。1 GB 缓存检索 27 ms，5 GB 仅 86 ms，read_log 低至 0.15 ms。",
             "jsonld": [
                 software_jsonld(ctx),
                 faq_jsonld([
@@ -281,8 +281,8 @@ def build_zh_pages(ctx: dict) -> list[dict]:
         {
             "lang": "zh",
             "route": "/zh/benchmarks/",
-            "title": "LogRAM 性能基准测试（100 MB / 1 GB / 5 GB 对比 ripgrep 与 MCP）",
-            "description": "公开可复现的 LogRAM 性能测试报告：覆盖 100 MB、1 GB、5 GB 首次加载、100 次连续 SIMD 查询、正则、内存占用、MCP 缓存延迟及 ripgrep 15.2.0 对照。",
+            "title": "LogRAM 性能基准测试（1 GB / 5 GB 对比）",
+            "description": "公开可复现的 LogRAM 性能测试报告：覆盖 100 MB、1 GB、5 GB 加载、100 次 SIMD 连续检索、内存占用、MCP 缓存延迟及 ripgrep 15.2.0 对照。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -320,8 +320,8 @@ cd LogRAM
         {
             "lang": "zh",
             "route": "/zh/compare/klogg/",
-            "title": "LogRAM vs klogg / glogg — 大文件日志查看器客观对比",
-            "description": "深度对比 LogRAM 与 klogg、glogg：全内存 SIMD 高速检索 vs 低内存磁盘索引、Windows 生态、Notepad++ 插件、SSH 远程日志与 MCP 支持。",
+            "title": "LogRAM vs klogg / glogg 大日志查看器对比",
+            "description": "客观对比 LogRAM 与 klogg、glogg：全内存 SIMD 高速检索对比低内存磁盘索引、Windows 与跨平台、Notepad++ 插件、SSH 远程日志与 MCP 支持。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -356,7 +356,7 @@ cd LogRAM
         {
             "lang": "zh",
             "route": "/zh/compare/logexpert/",
-            "title": "LogRAM vs LogExpert — Windows 大文件日志查看器对比",
+            "title": "LogRAM vs LogExpert 日志查看器对比",
             "description": "客观对比 LogRAM 与 LogExpert：SIMD 多核大文件检索速度、SSH 远程查看、Notepad++ 插件、CLI 命令行与 AI Agent MCP 服务。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
@@ -388,8 +388,8 @@ cd LogRAM
         {
             "lang": "zh",
             "route": "/zh/compare/notepad-plus-plus/",
-            "title": "LogRAM vs 原生 Notepad++ 打开大日志文件对比",
-            "description": "为什么原生 Notepad++ 打开数 GB .log 会卡死，以及安装官方 LogRAM 插件后如何实现 45–72 ms 检索同时保留 NPP 完整编辑体验。",
+            "title": "LogRAM 插件 vs 原生 Notepad++ 大日志对比",
+            "description": "解析原生 Notepad++ 打开数 GB .log 卡死的原因，以及安装官方 LogRAM 插件后如何实现 45–72 ms 检索并保留原有编辑体验。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -420,7 +420,7 @@ cd LogRAM
         {
             "lang": "zh",
             "route": "/zh/docs/",
-            "title": "LogRAM 使用文档 — 快捷键、高级搜索语法、CLI 与架构参考",
+            "title": "LogRAM 使用文档 — 快捷键、CLI 与架构参考",
             "description": "LogRAM 1.5.0 速查文档：GUI 与 Notepad++ 快捷键、in/notin 高级搜索语法、CLI 参数示例、性能自测命令与源码架构链接。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
@@ -476,8 +476,8 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
         {
             "lang": "zh",
             "route": "/zh/download/",
-            "title": "下载 LogRAM 1.5.0 — Windows 便携版、Notepad++ 插件、CLI 与 MCP",
-            "description": "下载 LogRAM 1.5.0：Windows 免安装单文件 GUI、小于 2 MB 依赖版、Notepad++ 官方 Plugins Admin 插件（x64/x86）、CLI 与 MCP 服务端（附 SHA256 校验）。",
+            "title": "下载 LogRAM 1.5.0 — 便携版、插件与 MCP",
+            "description": "下载 LogRAM 1.5.0：Windows 免安装单文件 GUI、小于 2 MB 精简版、Notepad++ 官方 Plugins Admin 插件（x64/x86）、CLI 与 MCP（附 SHA256）。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">

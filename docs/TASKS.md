@@ -104,4 +104,5 @@
 - `dotnet publish LogRAM-cli/LogRAM-cli.csproj -c Release -p:PublishProfile=win-x64`：解耦 WPF 后单文件体积由 69.51 MB 降至 33.53 MB。
 - `winget validate --manifest packaging\winget\manifests\h\HBZHSN\LogRAM\1.5.0`：返回 `Manifest validation succeeded.`；Scoop JSON 校验通过。
 - `python site/build.py` + 站点校验脚本：22 个 HTML 页面、22 组唯一标题与描述、22 条 `sitemap.xml` URL、全部内链/图片/JSON-LD 零错误；全仓 Markdown 相对链接与锚点校验通过。
+- 2026-12-03 依据 Bing Webmaster Tools Live URL 检查（`Title too long` / `Meta Description too long or too short`）收紧全部 22 页标题（英文 47–53 字符、中文 27–32 字符）与描述（英文 137–152 字符、中文 76–107 字符），并在 `site/build.py` 内置长度与去重断言；同时在 `HBZHSN/HBZHSN.github.io` 根目录补充 `robots.txt` 指向 `https://hbzhsn.github.io/LogRAM/sitemap.xml`。
 - 待外部账号操作项：`git push origin master` 触发 GitHub Pages 首次部署（已清除账号级旧自定义域名，`https://hbzhsn.github.io/LogRAM/` 且 `https_enforced: true`）、在 Google Search Console / Bing Webmaster Tools 提交 `sitemap.xml`、执行 `dotnet nuget push` + `mcp-publisher publish`、向 `microsoft/winget-pkgs` 与 Scoop 提交清单。

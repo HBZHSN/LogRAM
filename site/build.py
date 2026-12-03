@@ -339,6 +339,20 @@ def main() -> None:
     zh_pages = build_zh_pages(ctx)
     assert len(en_pages) == len(zh_pages), "English and Chinese page counts must match"
 
+    # Built-in SEO guardrails matching Bing Webmaster Tools & Google limits
+    seen_titles: set[str] = set()
+    seen_descs: set[str] = set()
+    for p in en_pages + zh_pages:
+        t, d, r, lang = p["title"], p["description"], p["route"], p["lang"]
+        max_t = 38 if lang == "zh" else 60
+        min_d, max_d = (55, 120) if lang == "zh" else (110, 155)
+        assert 15 <= len(t) <= max_t, f"SEO title length out of bounds ({len(t)} not in 15..{max_t}) on {r}: {t}"
+        assert min_d <= len(d) <= max_d, f"SEO description length out of bounds ({len(d)} not in {min_d}..{max_d}) on {r}: {d}"
+        assert t not in seen_titles, f"Duplicate title on {r}: {t}"
+        assert d not in seen_descs, f"Duplicate description on {r}: {d}"
+        seen_titles.add(t)
+        seen_descs.add(d)
+
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     sitemap_entries = []
 

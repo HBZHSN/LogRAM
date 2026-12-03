@@ -65,8 +65,8 @@ def build_en_pages(ctx: dict) -> list[dict]:
         {
             "lang": "en",
             "route": "/",
-            "title": "LogRAM — Fast Large Log File Viewer for Windows (Multi-GB, SIMD, Notepad++, SSH, MCP)",
-            "description": "Free, open-source multi-GB log viewer for Windows. In-memory SIMD search at 35+ GB/s, live tail, SSH remote Linux logs, official Notepad++ plugin, CLI, and MCP server for AI agents.",
+            "title": "LogRAM — Fast Large Log File Viewer for Windows",
+            "description": "Free, open-source multi-GB log viewer for Windows. Fast in-memory SIMD search, live tail, SSH remote Linux logs, Notepad++ plugin, CLI & MCP server.",
             "jsonld": [software_jsonld(ctx), faq_jsonld(home_faq)],
             "body": f"""
 <section class="hero">
@@ -123,8 +123,8 @@ def build_en_pages(ctx: dict) -> list[dict]:
         {
             "lang": "en",
             "route": "/large-log-viewer/",
-            "title": "Large Log File Viewer for Windows (1 GB – 10 GB+) — LogRAM",
-            "description": "Open and search multi-gigabyte log files on Windows without editor lag. Byte-level SIMD search, pinned event timelines, Ctrl+F in-results find, UTF-8/GBK, and live tail.",
+            "title": "Large Log File Viewer for Windows (Multi-GB) — LogRAM",
+            "description": "Open and search multi-GB log files on Windows without lag. In-memory SIMD search, pinned timelines, Ctrl+F in-results find, UTF-8/GBK & live tail.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -157,8 +157,8 @@ def build_en_pages(ctx: dict) -> list[dict]:
         {
             "lang": "en",
             "route": "/notepad-plus-plus/",
-            "title": "Notepad++ Large Log File Plugin (Official Plugins Admin) — LogRAM",
-            "description": "Open multi-GB .log files directly in Notepad++ without crashing or freezing. Official Plugins Admin 1.5.0 plugin with SIMD search, SSH remote logs, line pinning, and live tail.",
+            "title": "Notepad++ Large Log File Plugin (Official) — LogRAM",
+            "description": "Open multi-GB .log files in Notepad++ without freezing. Official Plugins Admin 1.5.0 plugin with SIMD search, SSH remote logs & live tail.",
             "jsonld": [
                 software_jsonld(ctx),
                 faq_jsonld([
@@ -206,8 +206,8 @@ def build_en_pages(ctx: dict) -> list[dict]:
         {
             "lang": "en",
             "route": "/ssh-log-viewer/",
-            "title": "Windows SSH Remote Linux Log Viewer (No Download) — LogRAM",
-            "description": "Browse, search, and live-tail large Linux logs from Windows over SSH without downloading multi-GB files or installing remote daemons. Works in GUI and Notepad++.",
+            "title": "SSH Remote Linux Log Viewer for Windows — LogRAM",
+            "description": "Browse, search, and live-tail multi-GB Linux logs from Windows over SSH without downloading files or installing daemons. Works in GUI & Notepad++.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -248,8 +248,8 @@ def build_en_pages(ctx: dict) -> list[dict]:
         {
             "lang": "en",
             "route": "/mcp/",
-            "title": "MCP Server for Large Log Files (LogRAM.Mcp) — AI Agent Log Search",
-            "description": "Read-only in-memory SIMD MCP server for Claude, Codex, Cursor, and VS Code. Cache multi-GB logs in RAM for 27–86 ms repeated searches and sub-millisecond bounded line reads.",
+            "title": "MCP Server for Large Log Files (LogRAM.Mcp) — LogRAM",
+            "description": "Read-only in-memory SIMD MCP server for Claude, Codex, Cursor & VS Code. Cache multi-GB logs in RAM for 27–86 ms searches and 0.15 ms line reads.",
             "jsonld": [
                 software_jsonld(ctx),
                 faq_jsonld([
@@ -311,8 +311,8 @@ def build_en_pages(ctx: dict) -> list[dict]:
         {
             "lang": "en",
             "route": "/benchmarks/",
-            "title": "LogRAM Performance Benchmarks (100 MB, 1 GB, 5 GB vs ripgrep & MCP)",
-            "description": "Reproducible Windows performance benchmarks for LogRAM across 100 MB, 1 GB, and 5 GB logs: initial load, 100x repeated SIMD queries, regex, RAM footprint, MCP latency, and ripgrep comparison.",
+            "title": "LogRAM Benchmarks: 100 MB, 1 GB & 5 GB vs ripgrep",
+            "description": "Reproducible Windows benchmarks for LogRAM across 100 MB, 1 GB & 5 GB logs: load time, 100x SIMD queries at 36 GB/s, RAM usage, MCP & ripgrep.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -350,8 +350,8 @@ cd LogRAM
         {
             "lang": "en",
             "route": "/compare/klogg/",
-            "title": "LogRAM vs klogg & glogg — Which Large Log Viewer Fits Your Workflow?",
-            "description": "Honest technical comparison of LogRAM vs klogg and glogg: in-memory SIMD speed vs low-RAM disk indexing, Windows vs cross-platform, Notepad++ integration, SSH remote logs, and MCP.",
+            "title": "LogRAM vs klogg & glogg — Large Log Viewer Guide",
+            "description": "Honest comparison of LogRAM vs klogg and glogg: in-memory SIMD speed vs low-RAM disk indexing, Windows vs cross-platform, Notepad++, SSH & MCP.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -386,8 +386,8 @@ cd LogRAM
         {
             "lang": "en",
             "route": "/compare/logexpert/",
-            "title": "LogRAM vs LogExpert — Modern Windows Large Log Viewer Comparison",
-            "description": "Compare LogRAM vs LogExpert on Windows for multi-GB log files: SIMD multi-core search speed, native SSH remote viewing, Notepad++ plugin, CLI, and MCP server.",
+            "title": "LogRAM vs LogExpert — Windows Log Viewer Compare",
+            "description": "Compare LogRAM vs LogExpert on Windows for multi-GB logs: SIMD multi-core search speed, native SSH remote viewing, Notepad++ plugin, CLI & MCP.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -419,7 +419,7 @@ cd LogRAM
             "lang": "en",
             "route": "/compare/notepad-plus-plus/",
             "title": "LogRAM vs Built-in Notepad++ for Large Log Files",
-            "description": "Why standard Notepad++ stalls on multi-GB .log files and how the official LogRAM Notepad++ plugin solves it while preserving your tabs, shortcuts, and editor workflow.",
+            "description": "Why standard Notepad++ freezes on multi-GB .log files and how the official LogRAM plugin searches 21M+ lines in 45–72 ms while keeping tabs intact.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -450,8 +450,8 @@ cd LogRAM
         {
             "lang": "en",
             "route": "/docs/",
-            "title": "LogRAM Documentation — GUI, CLI, Shortcuts, SSH & Architecture",
-            "description": "Quick reference for LogRAM 1.5.0: keyboard shortcuts, advanced search syntax, CLI flags, JSON output, SSH setup, and build-from-source commands.",
+            "title": "LogRAM Docs — Shortcuts, CLI, SSH & Architecture",
+            "description": "Quick reference for LogRAM 1.5.0: keyboard shortcuts, in()/notin() search syntax, CLI flags, JSON output, SSH setup & build commands.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -506,8 +506,8 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
         {
             "lang": "en",
             "route": "/download/",
-            "title": "Download LogRAM 1.5.0 — Portable Windows EXE, Notepad++ Plugin, CLI & MCP",
-            "description": "Download LogRAM 1.5.0 for Windows: portable x64 GUI, framework-dependent <2 MB build, Notepad++ Plugins Admin x64/x86 plugin, CLI, and MCP server with verified SHA256 hashes.",
+            "title": "Download LogRAM 1.5.0 — Windows EXE, Plugin & MCP",
+            "description": "Download LogRAM 1.5.0 for Windows: portable x64 GUI, <2 MB build, Notepad++ Plugins Admin x64/x86 plugin, CLI & MCP server with SHA-256 hashes.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
