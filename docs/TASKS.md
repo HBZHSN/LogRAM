@@ -106,3 +106,21 @@
 - `python site/build.py` + 站点校验脚本：22 个 HTML 页面、22 组唯一标题与描述、22 条 `sitemap.xml` URL、全部内链/图片/JSON-LD 零错误；全仓 Markdown 相对链接与锚点校验通过。
 - 2026-12-03 依据 Bing Webmaster Tools Live URL 检查（`Title too long` / `Meta Description too long or too short`）收紧全部 22 页标题（英文 47–53 字符、中文 27–32 字符）与描述（英文 137–152 字符、中文 76–107 字符），并在 `site/build.py` 内置长度与去重断言；同时在 `HBZHSN/HBZHSN.github.io` 根目录补充 `robots.txt` 指向 `https://hbzhsn.github.io/LogRAM/sitemap.xml`。
 - 待外部账号操作项：`git push origin master` 触发 GitHub Pages 首次部署（已清除账号级旧自定义域名，`https://hbzhsn.github.io/LogRAM/` 且 `https_enforced: true`）、在 Google Search Console / Bing Webmaster Tools 提交 `sitemap.xml`、执行 `dotnet nuget push` + `mcp-publisher publish`、向 `microsoft/winget-pkgs` 与 Scoop 提交清单。
+
+### T-005
+
+2026-12-03 修复独立 GUI 和 Notepad++ 的 SSH 搜索结果只能浏览首批的问题。向下滚动自动请求后续批次，按原文顺序显示至最后一条。 [协议及恢复](impl-spec/002-ssh-log.md) · [验收](TEST_STYLE.md#ac-04-ssh-远程查看)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`、Python `3.14.3`、Notepad++ `8.9.8.1` x64/x86 专用便携目录，以及通过 Docker 在环回地址启动的 Debian / Python 3.11 OpenSSH 容器。
+
+| 命令 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` | 5 个项目构建通过，0 错误、0 警告。 |
+| `python -B scripts/test_ssh_agent.py` | Windows 与隔离 Linux 各 11 项通过。覆盖每批 1000 条、长行触发字节上限及多批行号连续。 |
+| `dotnet LogRAM-cli/bin/Release/net8.0/LogRAM-cli.dll --ssh-self-test` | 本机进程覆盖命中总数、分页取消重试和实时追加。在配置 `LOGRAM_SSH_TEST_*` 后，经真实 OpenSSH 传输验证 60 万行样例的搜索续页。 |
+| `LogRAM.exe --ssh-ui-self-test <输出目录>` 和 `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --ui-self-test` | 均从 1000 条滚动加载到 2105 条，行号顺序与原文一致。WPF 还验证了滚动条、滚轮和修改输入框后沿用已提交查询。 |
+| `LogRAM.Npp.Viewer --self-test`、`LogRAM-mcp --self-test` | 均通过。 |
+| `scripts/test-npp.ps1 -NotepadDirectory <便携目录> -AutoLog` | x64 浅色与 x86 深色通过。用更新后的查看器和 Core 程序集复验原生宿主，便携目录使用自带简体中文本地化。 |
+| `python -B site/build.py` | 生成 22 个页面并通过站点构建断言。 |
+
+独立版使用 `dotnet publish LogRAM/LogRAM.csproj -c Release -r win-x64 --self-contained true`，按 `program-files` 的单文件参数构建本地 `1.5.1`。发布包和 `C:\Program Files\LogRAM\LogRAM.exe` 的 SHA-256 一致，两处运行 SSH 界面自检均通过。保留 1.5.0 可执行文件备份和当前 SSH 窗口。下次启动独立版时加载更新后的程序。本机部署范围为独立版，Notepad++ 宿主复验使用便携目录。

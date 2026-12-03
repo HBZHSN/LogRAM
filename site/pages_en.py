@@ -236,7 +236,7 @@ def build_en_pages(ctx: dict) -> list[dict]:
     <thead><tr><th>Guardrail</th><th>Behavior</th></tr></thead>
     <tbody>
       <tr><td>Remote Memory Budget</td><td>Preflights line count and longest line first; keeps at least <strong>20% of available memory or 64 MiB</strong> (whichever is larger) free across both Linux host RAM and cgroup v1/v2 container limits.</td></tr>
-      <tr><td>Search Transfer Cap</td><td>Reports exact total match count while capping returned payload at <strong>1,000 matches / ~1 MiB</strong> (whichever hits first) and <strong>16 KiB per line</strong> with truncation markers.</td></tr>
+      <tr><td>Search Result Pages</td><td>Shows the total match count. Scroll down to load the next batch of up to <strong>1,000 matches or ~1 MiB</strong>. Lines exceeding <strong>16 KiB</strong> are marked as truncated.</td></tr>
       <tr><td>Live Memory Telemetry</td><td>Footer shows remote host free RAM and worker RSS every 2 seconds while idle; disconnected workers show as unavailable rather than 0.</td></tr>
       <tr><td>Clean Session Lifecycle</td><td>Closing a tab terminates its SSH process and frees all remote memory immediately.</td></tr>
     </tbody>

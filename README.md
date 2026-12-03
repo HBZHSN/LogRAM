@@ -203,7 +203,7 @@ Both the standalone GUI (**SSH** button) and the Notepad++ plugin (**SSH** toolb
 - LogRAM streams an embedded read-only Python 3.7+ worker into remote memory over SSH — no remote installation, .NET runtime, or extra ports required. Logs and line indexes stay on the Linux host; no full file is transferred or cached locally.
 - Before indexing, the worker preflights line count and longest line using fixed-size buffers and enforces both Linux available memory and cgroup v1/v2 limits, keeping at least **20% of available memory or 64 MiB** (whichever is larger) free. Operations are rejected with a clear message if memory stats cannot be read or headroom is insufficient; failures preserve the previous valid index.
 - The footer displays unified `Free memory · In use` metrics per tab (remote tabs report the remote host's available memory and the worker process RSS, refreshed every 2 s while idle; disconnected workers show as unavailable rather than zero).
-- Transfer caps: searches report the full match count while returning up to the first **1,000 matches / ~1 MiB** (whichever hits first); individual lines cap at **16 KiB** with truncation markers; directory listings cap at **1,000 entries** (any path can still be typed directly). Remote regex uses Python `re` with a 2 s per-line timeout.
+- Searches report the full match count. Scroll down near the end of the loaded results to fetch the next batch of up to **1,000 matches or ~1 MiB**. Export uses the loaded results. Individual lines are capped at **16 KiB** and marked when truncated. Directory listings show up to **1,000 entries**, and you can type any path directly. Remote regex uses Python `re` with a 2 s per-line timeout.
 
 ## Command Line
 
