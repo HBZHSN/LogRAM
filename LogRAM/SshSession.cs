@@ -13,7 +13,7 @@ internal sealed record SshTarget(string ConfigPath, string Host, string Path)
 {
     public string DisplayPath => $"ssh://{Host}{(Path.StartsWith('/') ? "" : "/")}{Path}";
 
-    internal static bool TryParseUri(string value, out SshTarget target)
+    internal static bool TryParseUri(string value, out SshTarget target, bool allowWindowsPath = true)
     {
         target = default!;
         if (!value.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase)) return false;
@@ -21,7 +21,7 @@ internal sealed record SshTarget(string ConfigPath, string Host, string Path)
         var slash = rest.IndexOf('/');
         if (slash <= 0 || slash >= rest.Length - 1) return false;
         var path = rest[slash..];
-        if (path.Length >= 3 && path[0] == '/' && path[2] == ':') path = path[1..];
+        if (allowWindowsPath && path.Length >= 3 && path[0] == '/' && path[2] == ':') path = path[1..];
         target = new SshTarget(SshConfig.DefaultPath, rest[..slash], path);
         return true;
     }

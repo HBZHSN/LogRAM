@@ -40,6 +40,10 @@ def decode(raw, encoding, first=False):
     return raw.rstrip(b"\r\n").decode(codec, errors="replace")
 
 
+def reply_cost(item):
+    return len(json.dumps(item, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 1
+
+
 def read_kib(path):
     values = {}
     with open(path) as source:
@@ -255,14 +259,14 @@ class Agent:
 
     def read(self, request, event):
         count = request.get("maxLines", 100)
-        if not isinstance(count, int) or not 1 <= count <= 500:
-            raise ValueError("maxLines must be between 1 and 500")
+        if not isinstance(count, int) or not 1 <= count <= 2000:
+            raise ValueError("maxLines must be between 1 and 2000")
         start = max(0, min(int(request.get("startLine", 1)) - 1, len(self.starts) - 1))
         lines, used = [], 0
         for index in range(start, min(len(self.starts), start + count)):
             check_cancel(event)
             line = self.line(index)
-            cost = len(line["text"].encode("utf-8")) + 100
+            cost = reply_cost(line)
             if lines and used + cost > MAX_REPLY_BYTES:
                 break
             lines.append(line)
@@ -284,7 +288,8 @@ class Agent:
         require_memory(WORKING_BYTES + self.longest * 16)
         pattern = request.get("pattern", "")
         includes, excludes = request.get("includes", []), request.get("excludes", [])
-        if not pattern and not includes and not excludes:
+        include_all = request.get("includeAll", [])
+        if not pattern and not includes and not include_all and not excludes:
             raise ValueError("A search condition is required")
         sensitive = request.get("caseSensitive", False)
         regex = re.compile(pattern, 0 if sensitive else re.IGNORECASE) if request.get("useRegex") else None
@@ -292,17 +297,25 @@ class Agent:
             pattern = pattern.casefold()
         if not sensitive:
             includes = [term.casefold() for term in includes]
+            include_all = [term.casefold() for term in include_all]
             excludes = [term.casefold() for term in excludes]
         first = max(0, int(request.get("startLine", 1)) - 1)
+        last = request.get("endLine")
+        if last is not None and (not isinstance(last, int) or last <= first):
+            raise ValueError("endLine must be at least startLine")
+        stop = len(self.starts) if last is None else min(last, len(self.starts))
         max_results = request.get("maxResults", MAX_RESULTS)
         if not isinstance(max_results, int) or not 0 <= max_results <= MAX_RESULTS:
             raise ValueError("maxResults must be between 0 and 1000")
+        before, after = request.get("before", 0), request.get("after", 0)
+        if any(not isinstance(value, int) or not 0 <= value <= 200 for value in (before, after)):
+            raise ValueError("before and after must be between 0 and 200")
         page_only = request.get("pageOnly", False)
         count, results, used, matches = 0, [], 0, False
         last_progress = time.monotonic()
-        if first < len(self.starts):
+        if first < stop:
             self.file.seek(self.starts[first])
-        for index in range(first, len(self.starts)):
+        for index in range(first, stop):
             check_cancel(event)
             start = self.file.tell()
             end = self.starts[index + 1] if index + 1 < len(self.starts) else self.size
@@ -325,6 +338,7 @@ class Agent:
             else:
                 matches = not pattern or pattern in comparable
             matches = (matches and (not includes or any(term in comparable for term in includes))
+                       and (not include_all or all(term in comparable for term in include_all))
                        and not any(term in comparable for term in excludes))
             if matches:
                 count += 1
@@ -334,7 +348,7 @@ class Agent:
                     if clipped:
                         displayed += " … [truncated]"
                     result = dict(lineNumber=index + 1, offset=start, text=displayed)
-                    cost = len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 1
+                    cost = reply_cost(result)
                     if used + cost <= MAX_REPLY_BYTES:
                         results.append(result)
                         used += cost
@@ -348,7 +362,28 @@ class Agent:
                 last_progress = time.monotonic()
         if not page_only:
             progress(dict(bytesRead=self.size, totalBytes=self.size, matchCount=count))
-        return dict(matchCount=count, results=results, lastLineMatched=matches)
+        reply = dict(matchCount=count, results=results, lastLineMatched=matches)
+        if (before or after) and results:
+            reply["context"], reply["contextTruncated"] = self.search_context(results, before, after, used, event)
+        return reply
+
+    def search_context(self, matches, before, after, used, event):
+        lines = []
+        seen = {match["lineNumber"] for match in matches}
+        for match in matches:
+            number = match["lineNumber"]
+            for line_number in range(max(1, number - before), min(len(self.starts), number + after) + 1):
+                if line_number in seen:
+                    continue
+                check_cancel(event)
+                line = dict(lineNumber=line_number, text=self.line(line_number - 1)["text"], isMatch=False)
+                cost = reply_cost(line)
+                if used + cost > MAX_REPLY_BYTES:
+                    return lines, True
+                used += cost
+                seen.add(line_number)
+                lines.append(line)
+        return lines, False
 
     def dispatch(self, request, event, progress):
         operation = request.get("op")

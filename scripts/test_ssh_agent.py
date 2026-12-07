@@ -59,6 +59,19 @@ class AgentTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self.search(pattern="[", useRegex=True)
 
+    def test_combined_search_range_and_context(self):
+        self.open(b"ERROR id=42 code=500\nERROR id=42 code=500\nERROR id=42 code=500 retry\n"
+                  b"warning id=42 code=500\nERROR id=7 code=500\nERROR id=42 code=500\n")
+        reply = self.search(pattern="^(error|warning)", useRegex=True, includes=["error", "warning"],
+                            includeAll=["ID=42", "code=500"], excludes=["retry"], startLine=2, endLine=5,
+                            maxResults=2, before=1, after=1)
+        self.assertEqual(2, reply["matchCount"])
+        self.assertEqual([2, 4], [item["lineNumber"] for item in reply["results"]])
+        self.assertEqual([1, 3, 5], [item["lineNumber"] for item in reply["context"]])
+        self.assertFalse(reply["contextTruncated"])
+        with self.assertRaises(ValueError):
+            self.search(pattern="error", startLine=4, endLine=3)
+
     def test_append_partial_line_newline_and_rotation(self):
         self.open(b"one\npart")
         with self.path.open("ab") as output:
@@ -78,6 +91,7 @@ class AgentTests(unittest.TestCase):
 
     def test_result_and_byte_limits(self):
         self.open(b"error\n" * 2005)
+        self.assertEqual(2000, len(self.agent.read(dict(maxLines=2000), self.cancel)["lines"]))
         response = self.search(pattern="error")
         self.assertEqual(2005, response["matchCount"])
         self.assertEqual(1000, len(response["results"]))
@@ -105,8 +119,12 @@ class AgentTests(unittest.TestCase):
                 response = self.search(pattern="error", startLine=numbers[-1] + 1, pageOnly=True)
         self.assertEqual(list(range(2, 301, 2)), numbers)
         page = self.agent.read(dict(startLine=1, maxLines=500), self.cancel)
-        self.assertLessEqual(sum(len(line["text"].encode("utf-8")) + 100 for line in page["lines"]), worker.MAX_REPLY_BYTES)
+        self.assertLessEqual(worker.reply_cost(page), worker.MAX_REPLY_BYTES + 256)
         self.assertIn("[truncated]", page["lines"][1]["text"])
+        reply = self.search(pattern="error", maxResults=10, before=1, after=200)
+        self.assertEqual(10, len(reply["results"]))
+        self.assertTrue(reply["contextTruncated"])
+        self.assertLessEqual(worker.reply_cost(reply), worker.MAX_REPLY_BYTES + 256)
 
     def test_directory_and_cancellation_validation(self):
         self.open(b"error\n")

@@ -1,5 +1,5 @@
 param(
-    [string]$SourcePath = (Join-Path $PSScriptRoot '..\LogRAM-mcp\bin\Release\net8.0-windows\win-x64\publish\LogRAM-mcp.exe'),
+    [string]$SourcePath = (Join-Path $PSScriptRoot '..\LogRAM-mcp\bin\Release\net8.0\win-x64\publish\LogRAM-mcp.exe'),
     [string]$InstallDirectory = (Join-Path $env:LOCALAPPDATA 'Programs\LogRAM'),
     [switch]$ConfigureCodex
 )

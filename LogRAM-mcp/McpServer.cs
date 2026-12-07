@@ -5,12 +5,12 @@ using LogRAM;
 
 namespace LogRAM.Mcp;
 
-internal sealed class McpServer : IDisposable
+internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
 {
     private const string LatestProtocolVersion = "2025-11-25";
     private const int MaxTerms = 32;
     private const int MaxTermLength = 8192;
-    private readonly Dictionary<string, LogFileDocument> _documents = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ILogDocument> _documents = new(StringComparer.Ordinal);
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private static readonly JsonElement Tools = JsonDocument.Parse(
@@ -20,11 +20,11 @@ internal sealed class McpServer : IDisposable
             {
               "name": "search_log",
               "title": "Search a large log",
-              "description": "Searches a log using LogRAM's in-memory engine. The file is loaded automatically on first use and remains cached for later calls. query is ANDed with include_any/include_all/exclude. Use small context and max_results first, then read_log for focused follow-up.",
+              "description": "Searches a local or SSH log. The log is indexed on first use and remains cached for later calls. query is ANDed with include_any/include_all/exclude. Use small context and max_results first, then read_log for follow-up. SSH replies may include fewer lines due to the transfer budget.",
               "inputSchema": {
                 "type": "object",
                 "properties": {
-                  "path": { "type": "string", "description": "Absolute or working-directory-relative log path." },
+                  "path": { "type": "string", "description": "Local log path or ssh://<OpenSSH host alias>/<absolute Linux path>." },
                   "query": { "type": "string", "description": "Plain text query, or a regex when regex=true." },
                   "include_any": { "type": "array", "items": { "type": "string" }, "maxItems": 32, "description": "At least one term must occur (OR)." },
                   "include_all": { "type": "array", "items": { "type": "string" }, "maxItems": 32, "description": "Every term must occur (AND)." },
@@ -42,16 +42,16 @@ internal sealed class McpServer : IDisposable
                 "required": ["path"],
                 "additionalProperties": false
               },
-              "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+              "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }
             },
             {
               "name": "read_log",
               "title": "Read log lines",
-              "description": "Reads a bounded line range from a cached log, loading it on first use. Use after search_log to inspect a precise region without another search.",
+              "description": "Reads a bounded line range from a local or SSH log. If the SSH transfer budget is reached, continue at the line after the last returned line.",
               "inputSchema": {
                 "type": "object",
                 "properties": {
-                  "path": { "type": "string" },
+                  "path": { "type": "string", "description": "Local log path or ssh://<OpenSSH host alias>/<absolute Linux path>." },
                   "start_line": { "type": "integer", "minimum": 1 },
                   "line_count": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 100 },
                   "encoding": { "type": "string", "enum": ["utf8", "gbk"], "default": "utf8" },
@@ -60,12 +60,12 @@ internal sealed class McpServer : IDisposable
                 "required": ["path", "start_line"],
                 "additionalProperties": false
               },
-              "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+              "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }
             },
             {
               "name": "list_open_logs",
               "title": "List cached logs",
-              "description": "Lists logs currently retained in this MCP process and their memory usage.",
+              "description": "Lists cached log paths and their memory usage. For an SSH log, its memory usage refers to the remote worker.",
               "inputSchema": { "type": "object", "additionalProperties": false },
               "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
             },
@@ -175,9 +175,9 @@ internal sealed class McpServer : IDisposable
                 name = "logram",
                 title = "LogRAM MCP",
                 version = typeof(McpServer).Assembly.GetName().Version?.ToString(3) ?? "1.4.0",
-                description = "Fast in-memory search and bounded context reads for very large Windows log files."
+                description = "Fast in-memory search and bounded reads for large local and SSH logs."
             },
-            instructions = "search_log and read_log cache each file in this MCP process. Prefer max_results <= 100 and narrow context; call close_log only when the file is no longer needed."
+            instructions = "search_log and read_log reuse cached local logs and SSH sessions. Use ssh://<host-alias>/<path> for a remote log. Prefer max_results <= 100 and narrow context. Call close_log when the log is no longer needed."
         };
     }
 
@@ -200,7 +200,7 @@ internal sealed class McpServer : IDisposable
             object data = name switch
             {
                 "search_log" => await SearchLogAsync(arguments),
-                "read_log" => ReadLog(arguments),
+                "read_log" => await ReadLogAsync(arguments),
                 "list_open_logs" => ListOpenLogs(),
                 "close_log" => CloseLog(arguments),
                 _ => throw new RpcException(-32602, $"Unknown tool: {name}")
@@ -226,7 +226,6 @@ internal sealed class McpServer : IDisposable
     {
         var path = RequiredString(arguments, "path", 32767);
         var encoding = GetEncoding(arguments);
-        var (document, cacheHit, refreshed) = GetDocument(path, encoding, GetBool(arguments, "refresh"));
         var query = new LogQuery
         {
             Pattern = OptionalString(arguments, "query", MaxTermLength),
@@ -242,25 +241,48 @@ internal sealed class McpServer : IDisposable
         {
             throw new ArgumentException("regex=true requires query.");
         }
+        if (query.Pattern is null && query.IncludeAny.Count == 0 && query.IncludeAll.Count == 0 && query.Exclude.Count == 0)
+        {
+            throw new ArgumentException("At least one query, include, or exclude term is required.");
+        }
+        if (query.EndLine < query.StartLine)
+        {
+            throw new ArgumentException("end_line must be at least start_line.");
+        }
 
         var before = GetInt(arguments, "before", 0, 0, 200);
         var after = GetInt(arguments, "after", 0, 0, 200);
         var maxResults = GetInt(arguments, "max_results", 100, 1, 1000);
-        var matchLines = new List<long>(maxResults);
+        var (document, resolvedPath, cacheHit, refreshed) = await GetDocumentAsync(path, encoding, GetBool(arguments, "refresh"));
         var stopwatch = Stopwatch.StartNew();
-        var matchCount = await LogQueryEngine.SearchAsync(document, query, result =>
+        long matchCount;
+        int returnedMatchCount;
+        IReadOnlyList<LogQueryLine> lines;
+        var contextTruncated = false;
+        if (document is SshLogDocument remote)
         {
-            if (matchLines.Count < maxResults)
+            (matchCount, returnedMatchCount, lines, contextTruncated) = await remote.SearchWithContextAsync(query, maxResults, before, after, default);
+            stopwatch.Stop();
+        }
+        else
+        {
+            var local = (LogFileDocument)document;
+            var matchLines = new List<long>(maxResults);
+            matchCount = await LogQueryEngine.SearchAsync(local, query, result =>
             {
-                matchLines.Add(result.LineNumber);
-            }
-        }, CancellationToken.None);
-        stopwatch.Stop();
-        var lines = LogQueryEngine.ReadContext(document, matchLines, before, after);
+                if (matchLines.Count < maxResults)
+                {
+                    matchLines.Add(result.LineNumber);
+                }
+            }, CancellationToken.None);
+            stopwatch.Stop();
+            returnedMatchCount = matchLines.Count;
+            lines = LogQueryEngine.ReadContext(local, matchLines, before, after);
+        }
 
         return new
         {
-            path = document.FilePath,
+            path = resolvedPath,
             encoding = EncodingName(document.EncodingKind),
             document.FileSize,
             document.LineCount,
@@ -268,22 +290,22 @@ internal sealed class McpServer : IDisposable
             refreshed,
             elapsedMs = stopwatch.ElapsedMilliseconds,
             matchCount,
-            returnedMatchCount = matchLines.Count,
-            truncated = matchCount > matchLines.Count,
+            returnedMatchCount,
+            truncated = matchCount > returnedMatchCount || contextTruncated,
             lines
         };
     }
 
-    private object ReadLog(JsonElement arguments)
+    private async Task<object> ReadLogAsync(JsonElement arguments)
     {
         var path = RequiredString(arguments, "path", 32767);
         var startLine = RequiredLong(arguments, "start_line", 1, long.MaxValue);
         var lineCount = GetInt(arguments, "line_count", 100, 1, 2000);
-        var (document, cacheHit, refreshed) = GetDocument(path, GetEncoding(arguments), GetBool(arguments, "refresh"));
-        var page = document.ReadLinesFromLine(startLine, lineCount);
+        var (document, resolvedPath, cacheHit, refreshed) = await GetDocumentAsync(path, GetEncoding(arguments), GetBool(arguments, "refresh"));
+        var page = await document.ReadPageAsync(startLine, lineCount, default);
         return new
         {
-            path = document.FilePath,
+            path = resolvedPath,
             encoding = EncodingName(document.EncodingKind),
             document.FileSize,
             document.LineCount,
@@ -299,14 +321,14 @@ internal sealed class McpServer : IDisposable
         return new
         {
             count = _documents.Count,
-            memoryUsage = _documents.Values.Sum(document => document.MemoryUsage),
-            logs = _documents.Values.Select(document => new
+            memoryUsage = _documents.Values.OfType<LogFileDocument>().Sum(document => document.MemoryUsage),
+            logs = _documents.Select(entry => new
             {
-                path = document.FilePath,
-                encoding = EncodingName(document.EncodingKind),
-                document.FileSize,
-                document.LineCount,
-                document.MemoryUsage
+                path = entry.Value is SshLogDocument ? entry.Key : entry.Value.FilePath,
+                encoding = EncodingName(entry.Value.EncodingKind),
+                entry.Value.FileSize,
+                entry.Value.LineCount,
+                entry.Value.MemoryUsage
             }).ToArray()
         };
     }
@@ -326,8 +348,8 @@ internal sealed class McpServer : IDisposable
             return new { closed = count };
         }
 
-        var fullPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
-        if (!_documents.Remove(fullPath, out var removed))
+        var (key, _, _) = ResolvePath(path);
+        if (!_documents.Remove(key, out var removed))
         {
             return new { closed = 0 };
         }
@@ -336,37 +358,60 @@ internal sealed class McpServer : IDisposable
         return new { closed = 1 };
     }
 
-    private (LogFileDocument Document, bool CacheHit, bool Refreshed) GetDocument(
+    private async Task<(ILogDocument Document, string Path, bool CacheHit, bool Refreshed)> GetDocumentAsync(
         string path,
         LogTextEncoding encoding,
         bool refresh)
     {
-        var fullPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
-        if (_documents.TryGetValue(fullPath, out var document) && document.EncodingKind == encoding)
+        var (key, fullPath, target) = ResolvePath(path);
+        if (_documents.TryGetValue(key, out var document))
         {
-            if (!refresh)
+            if (document.EncodingKind == encoding && document is not SshLogDocument { IsConnected: false })
             {
-                return (document, true, false);
-            }
+                var resultPath = target is null ? document.FilePath : fullPath;
+                if (!refresh)
+                {
+                    return (document, resultPath, true, false);
+                }
 
-            var append = document.AppendNewContent();
-            if (!append.IsTruncated)
-            {
-                return (document, true, append.HasNewContent);
+                try
+                {
+                    var append = await document.RefreshAsync();
+                    if (!append.IsTruncated)
+                    {
+                        return (document, resultPath, true, append.HasNewContent);
+                    }
+                }
+                catch (IOException) when (document is SshLogDocument { IsConnected: false }) { }
             }
 
             document.Dispose();
-            _documents.Remove(fullPath);
-        }
-        else if (document is not null)
-        {
-            document.Dispose();
-            _documents.Remove(fullPath);
+            _documents.Remove(key);
         }
 
-        document = LogFileDocument.Open(fullPath, encoding);
-        _documents.Add(fullPath, document);
-        return (document, false, refresh);
+        document = target is null
+            ? LogFileDocument.Open(fullPath, encoding)
+            : await SshLogDocument.OpenAsync(target, encoding);
+        _documents.Add(key, document);
+        return (document, target is null ? document.FilePath : fullPath, false, refresh);
+    }
+
+    private (string Key, string Path, SshTarget? Target) ResolvePath(string path)
+    {
+        if (!path.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase))
+        {
+            var fullPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
+            return (fullPath.ToUpperInvariant(), fullPath, null);
+        }
+
+        if (!SshTarget.TryParseUri(path, out var target, allowWindowsPath: false) || target.Host.StartsWith('-') ||
+            target.Host.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '-' or '_')) || target.Path.Contains('\0'))
+        {
+            throw new ArgumentException("Use ssh://<host-alias>/<absolute Linux path> with an OpenSSH alias using letters, digits, '.', '-' or '_'.");
+        }
+
+        // The returned URI is also the lookup key. Linux file names are case-sensitive.
+        return (target.DisplayPath, target.DisplayPath, target with { ConfigPath = sshConfigPath ?? target.ConfigPath });
     }
 
     private static string RequiredString(JsonElement arguments, string name, int maxLength)
@@ -557,12 +602,19 @@ internal sealed class McpServer : IDisposable
             }
 
             using var server = new McpServer();
-            var first = server.GetDocument(path, LogTextEncoding.Utf8, refresh: false);
+            var first = await server.GetDocumentAsync(path, LogTextEncoding.Utf8, refresh: false);
             await File.AppendAllTextAsync(path, "appended line\n", new UTF8Encoding(false));
-            var second = server.GetDocument(path, LogTextEncoding.Utf8, refresh: true);
+            var second = await server.GetDocumentAsync(path, LogTextEncoding.Utf8, refresh: true);
             if (first.CacheHit || !second.CacheHit || !second.Refreshed || !ReferenceEquals(first.Document, second.Document) || second.Document.LineCount != 6)
             {
                 throw new InvalidOperationException("Persistent cache/refresh self-test failed.");
+            }
+
+            if (Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_CONFIG") is { } config)
+            {
+                var host = Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_HOST")!;
+                var remotePath = Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_PATH")!;
+                await SshSelfTestAsync(config, $"ssh://{host}{remotePath}");
             }
 
             Console.WriteLine("LogRAM MCP self-test passed.");
@@ -572,6 +624,61 @@ internal sealed class McpServer : IDisposable
         {
             File.Delete(path);
         }
+    }
+
+    private static async Task SshSelfTestAsync(string config, string path)
+    {
+        using var server = new McpServer(config);
+
+        async Task<JsonElement> CallAsync(string name, object arguments)
+        {
+            var request = JsonSerializer.SerializeToElement(new { @params = new { name, arguments } });
+            var response = JsonSerializer.SerializeToElement(await server.CallToolAsync(request));
+            var text = response.GetProperty("content")[0].GetProperty("text").GetString()!;
+            if (response.GetProperty("isError").GetBoolean()) throw new InvalidOperationException(text);
+            return JsonSerializer.Deserialize<JsonElement>(text);
+        }
+
+        var search = await CallAsync("search_log", new
+        {
+            path, query = "^(error|warning)", regex = true, include_all = new[] { "id=42", "code=500" },
+            exclude = new[] { "retry" }, start_line = 2, end_line = 5, max_results = 1, before = 1, after = 1
+        });
+        var lines = search.GetProperty("lines");
+        if (search.GetProperty("path").GetString() != path || search.GetProperty("cacheHit").GetBoolean() ||
+            search.GetProperty("matchCount").GetInt64() != 2 || search.GetProperty("returnedMatchCount").GetInt32() != 1 ||
+            !search.GetProperty("truncated").GetBoolean() || lines.GetArrayLength() != 3 ||
+            lines[0].GetProperty("lineNumber").GetInt64() != 1 || lines[0].GetProperty("isMatch").GetBoolean() ||
+            lines[1].GetProperty("lineNumber").GetInt64() != 2 || !lines[1].GetProperty("isMatch").GetBoolean() ||
+            lines[2].GetProperty("lineNumber").GetInt64() != 3 || lines[2].GetProperty("isMatch").GetBoolean())
+        {
+            throw new InvalidOperationException("SSH MCP search and context self-test failed.");
+        }
+
+        var read = await CallAsync("read_log", new { path, start_line = 4, line_count = 1, refresh = true });
+        if (!read.GetProperty("cacheHit").GetBoolean() || read.GetProperty("refreshed").GetBoolean() ||
+            read.GetProperty("lines")[0].GetProperty("text").GetString() != "warning id=42 code=500")
+        {
+            throw new InvalidOperationException("SSH MCP read and cache self-test failed.");
+        }
+
+        ((SshLogDocument)server._documents[path]).Dispose();
+        var reopened = await CallAsync("read_log", new { path, start_line = 4, line_count = 1 });
+        var listed = await CallAsync("list_open_logs", new { });
+        var active = (SshLogDocument)server._documents[path];
+        if (reopened.GetProperty("cacheHit").GetBoolean() || listed.GetProperty("count").GetInt32() != 1 ||
+            listed.GetProperty("logs")[0].GetProperty("path").GetString() != path || !active.IsConnected)
+        {
+            throw new InvalidOperationException("SSH MCP reconnection and listing self-test failed.");
+        }
+
+        var closed = await CallAsync("close_log", new { path });
+        if (closed.GetProperty("closed").GetInt32() != 1 || active.IsConnected || server._documents.Count != 0)
+        {
+            throw new InvalidOperationException("SSH MCP session cleanup self-test failed.");
+        }
+
+        Console.WriteLine("PASS: MCP SSH search, context, cache, reconnect and cleanup over OpenSSH.");
     }
 
     private sealed class RpcException(int code, string message) : Exception(message)

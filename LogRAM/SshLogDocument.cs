@@ -15,7 +15,8 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
     public long FileSize { get; private set; }
     public long LineCount { get; private set; }
     public long MemoryUsage => MemoryStatus?.ProcessBytes ?? 0;
-    internal SshMemoryStatus? MemoryStatus => session.IsConnected ? session.MemoryStatus : null;
+    internal bool IsConnected => session.IsConnected;
+    internal SshMemoryStatus? MemoryStatus => IsConnected ? session.MemoryStatus : null;
     internal Task RefreshMemoryStatusAsync() => session.RefreshMemoryStatusAsync();
     public LogTextEncoding EncodingKind { get; private set; }
     internal long MatchCount { get; private set; }
@@ -49,7 +50,7 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
 
     public async Task<LogPage> ReadPageAsync(long startLineNumber, int maxLines, CancellationToken cancellationToken)
     {
-        var page = await session.RequestAsync("read", new { startLine = startLineNumber, maxLines = Math.Clamp(maxLines, 1, 500) }, cancellationToken).ConfigureAwait(false);
+        var page = await session.RequestAsync("read", new { startLine = startLineNumber, maxLines = Math.Clamp(maxLines, 1, 2000) }, cancellationToken).ConfigureAwait(false);
         return page.Deserialize<LogPage>(SshSession.JsonOptions)!;
     }
 
@@ -67,16 +68,29 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
     }
 
     private Task<JsonElement> RequestSearchAsync(LogQuery query, long startLine, int maxResults, bool pageOnly,
-        CancellationToken token, IProgress<LogSearchProgress>? progress = null) =>
+        CancellationToken token, IProgress<LogSearchProgress>? progress = null, int before = 0, int after = 0) =>
         session.RequestAsync("search", new
         {
-            pattern = query.Pattern ?? "", query.UseRegex, query.CaseSensitive, includes = query.IncludeAny, excludes = query.Exclude,
-            startLine, maxResults, pageOnly
+            pattern = query.Pattern ?? "", query.UseRegex, query.CaseSensitive, includes = query.IncludeAny,
+            query.IncludeAll, excludes = query.Exclude, startLine, query.EndLine, maxResults, pageOnly, before, after
         }, token, progress);
 
     private static LogSearchResult[] ReadSearchResults(JsonElement data) =>
         data.GetProperty("results").EnumerateArray().Select(item => new LogSearchResult(
             item.GetProperty("lineNumber").GetInt64(), item.GetProperty("offset").GetInt64(), item.GetProperty("text").GetString()!)).ToArray();
+
+    internal async Task<(long MatchCount, int ReturnedMatchCount, IReadOnlyList<LogQueryLine> Lines, bool ContextTruncated)> SearchWithContextAsync(
+        LogQuery query, int maxResults, int before, int after, CancellationToken token)
+    {
+        var data = await RequestSearchAsync(query, query.StartLine, maxResults, pageOnly: false, token,
+            before: before, after: after).ConfigureAwait(false);
+        var results = ReadSearchResults(data);
+        var lines = results.Select(result => new LogQueryLine(result.LineNumber, result.Text, IsMatch: true));
+        if (data.TryGetProperty("context", out var context))
+            lines = lines.Concat(context.Deserialize<LogQueryLine[]>(SshSession.JsonOptions)!).OrderBy(line => line.LineNumber);
+        return (data.GetProperty("matchCount").GetInt64(), results.Length, lines.ToArray(),
+            data.TryGetProperty("contextTruncated", out var limited) && limited.GetBoolean());
+    }
 
     private void AdvanceSearchPage(LogSearchResult[] results)
     {

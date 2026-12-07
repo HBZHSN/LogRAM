@@ -24,6 +24,7 @@
     <EmbeddedResource Include="../LogRAM/Remote/ssh_agent.py" LogicalName="LogRAM.ssh_agent.py" />
     <InternalsVisibleTo Include="LogRAM" />
     <InternalsVisibleTo Include="LogRAM-cli" />
+    <InternalsVisibleTo Include="LogRAM-mcp" />
     <InternalsVisibleTo Include="LogRAM.Npp.Viewer" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
