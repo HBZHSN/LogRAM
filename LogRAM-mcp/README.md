@@ -11,7 +11,25 @@ All tools are strictly read-only (`readOnlyHint: true`, `destructiveHint: false`
 - `search_log` — Plain text, regex, `include_any` (OR), `include_all` (AND), `exclude` (NOT), case sensitivity, line ranges, context lines, `max_results`, and incremental `refresh`.
 - `read_log` — Bounded line-range reads (1–2,000 lines) directly from the RAM cache.
 - `list_open_logs` — Reports cached log paths, line counts, and current memory usage.
-- `close_log` — Releases one or all cached logs from memory.
+- `close_log` — Releases one or all cached logs and their SSH sessions.
+
+## Read a remote Linux log through SSH
+
+Run the MCP server on the machine where your MCP client is configured. Set `path` to an SSH URI in `search_log`, `read_log`, and `close_log`. For example, call `search_log` with these arguments.
+
+```json
+{
+  "path": "ssh://prod/var/log/app.log",
+  "query": "ERROR",
+  "max_results": 20,
+  "before": 1,
+  "after": 1
+}
+```
+
+Use the host alias and authentication from your local OpenSSH config (`~/.ssh/config`). The alias can contain letters, digits, dots, underscores, and hyphens. The Linux host needs `python3` (3.7+) and read access to the file. The MCP server sends a temporary read-only worker over SSH. The file and its line index stay on the Linux host.
+
+Follow up with `read_log` using the same URI. SSH replies are limited to about 1 MiB each, with up to 16 KiB of text per line. `search_log` still reports the full `matchCount` for the requested line range and sets `truncated` if it omits matches or context. Continue a limited read by setting `start_line` to the last returned line number plus one. Use `refresh: true` to index appended content and `close_log` to release the SSH session.
 
 ## Install & Run
 
@@ -62,7 +80,7 @@ Download `LogRAM-mcp.exe` from [GitHub Releases](https://github.com/HBZHSN/LogRA
 
 ## Memory Notes
 
-Each opened log stays in RAM alongside its 8-byte-per-line index (~1.15–1.3× file size) until `close_log` is called or the MCP process exits. Supports UTF-8 and GBK (GB2312).
+Each opened local log stays in RAM alongside its 8-byte-per-line index (~1.15–1.3× file size) until `close_log` is called or the MCP process exits. In `list_open_logs`, the top-level `memoryUsage` totals local caches. The `memoryUsage` for an SSH entry measures its remote worker. Supports UTF-8 and GBK (GB2312).
 
 ## Publishing to NuGet.org & Official MCP Registry
 

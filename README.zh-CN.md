@@ -220,14 +220,14 @@ LogRAM-cli.exe app.log timeout --start-line 100000 --end-line 200000 --count-onl
 
 ## MCP 服务
 
-`LogRAM-mcp` 是供 AI 客户端（Claude Desktop、Codex、Cursor、VS Code 等）使用的 stdio MCP 服务。日志首次查询时加载到内存并在 MCP 进程存活期间复用，适合 AI Agent 对同一大文件反复检索和按行精读，避免撑爆上下文或反复扫描磁盘。
+`LogRAM-mcp` 是供 AI 客户端（Claude Desktop、Codex、Cursor、VS Code 等）使用的 stdio MCP 服务。本地日志首次查询时加载到内存并复用。读取 Linux 日志时，可将 `ssh://主机别名/var/log/app.log` 作为 `path` 传给本机 MCP。它沿用本机 OpenSSH 配置，通过远端临时 Python 工作进程搜索和按行读取。 [SSH 用法与回传限制](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 提供以下只读工具：
 
 - `search_log`：搜索日志，支持多条件（OR / AND / NOT）、正则、行范围、上下文和结果上限。
 - `read_log`：按行号精准读取局部内容（1–2000 行）。
 - `list_open_logs`：查看已缓存文件和内存占用。
-- `close_log`：释放一个或全部已缓存日志。
+- `close_log`：释放缓存并关闭相应的 SSH 会话。
 
 **方式一（Windows 免依赖单文件）：** 下载 [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) 并配置到任意 MCP 客户端：
 

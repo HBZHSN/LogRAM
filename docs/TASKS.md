@@ -124,3 +124,20 @@
 | `python -B site/build.py` | 生成 22 个页面并通过站点构建断言。 |
 
 独立版使用 `dotnet publish LogRAM/LogRAM.csproj -c Release -r win-x64 --self-contained true`，按 `program-files` 的单文件参数构建本地 `1.5.1`。发布包和 `C:\Program Files\LogRAM\LogRAM.exe` 的 SHA-256 一致，两处运行 SSH 界面自检均通过。保留 1.5.0 可执行文件备份和当前 SSH 窗口。下次启动独立版时加载更新后的程序。本机部署范围为独立版，Notepad++ 宿主复验使用便携目录。
+
+### T-006
+
+2026-12-07 增加本机 MCP 对 `ssh://` 日志的搜索、按行读取、缓存与关闭。远端沿用现有 OpenSSH 和 Python 工作进程。 [调用示例](../LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh) · [AC-05](TEST_STYLE.md#ac-05-本机-mcp-查询-ssh-日志)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`、Python 3.14.3，以及环回地址上的隔离 Debian OpenSSH 容器与 Python 3.11。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` | 5 个项目通过，0 错误、0 警告。 |
+| `python -B scripts/test_ssh_agent.py` | Windows 与隔离 Linux 各 12 项通过，覆盖组合条件、行范围、上下文合并、16 KiB 长行和约 1 MiB 回传预算。 |
+| `dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test` | 本地查询通过。设置 `LOGRAM_SSH_TEST_*` 后，经真实 OpenSSH 验证搜索、命中与上下文、缓存、重连和关闭。 |
+| 同一隔离主机的 MCP 工具调用 | 同时打开两个大小写不同的文件。显式刷新读到追加，轮转后重新打开，批量关闭释放两个会话。 |
+| CLI `--ssh-self-test`、NPP 查看器 `--self-test` 和 `--ui-self-test`、独立版 `--ssh-ui-self-test` | 现有本机工作进程、查询和滚动分页回归通过。 |
+| `dotnet publish LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:PublishProfile=win-x64 -p:Version=1.5.1` | 本地 x64 单文件构建通过。包内自检验证真实 SSH。stdio 调用验证工具发现、本地查询、非法别名校验和关闭。 |
+
+将本地 1.5.1 更新到已配置的 `%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe`。安装文件与发布包 SHA-256 一致，从安装路径重新运行 SSH 自检及 `tools/list` 通过。原文件已备份，正在运行的旧 MCP 进程保留到客户端退出。验证用的 Linux 文件均来自隔离样例。

@@ -221,14 +221,14 @@ Run `LogRAM-cli.exe --help` to see all options.
 
 ## MCP Server for AI Agents
 
-`LogRAM-mcp` is a **stdio Model Context Protocol (MCP) server** designed for AI coding agents (Claude Desktop, Codex, Cursor, VS Code, Windsurf, etc.). A large log file is loaded into RAM on the first call and stays cached for the lifetime of the MCP process, letting agents perform repeated targeted searches and bounded line reads without blowing up context windows or re-scanning multi-GB files from disk.
+`LogRAM-mcp` is a **stdio Model Context Protocol (MCP) server** designed for AI coding agents (Claude Desktop, Codex, Cursor, VS Code, Windsurf, etc.). Local logs are loaded into RAM on first use. For Linux logs, pass `ssh://host-alias/var/log/app.log` as `path` to search and read through your local OpenSSH config. The MCP server runs locally and starts a temporary Python worker over SSH. [SSH examples and limits](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 Available tools (all marked `readOnlyHint: true`, `destructiveHint: false`):
 
 - `search_log`: Search with plain text, regex, `include_any` (OR), `include_all` (AND), `exclude` (NOT), line ranges, context lines, and `max_results`.
 - `read_log`: Read a bounded range of lines (1–2,000 lines) around a match without another search.
 - `list_open_logs`: Inspect cached log paths and current RAM usage.
-- `close_log`: Release one or all cached logs from memory.
+- `close_log`: Release cached logs and their SSH sessions.
 
 ### Quick Setup
 

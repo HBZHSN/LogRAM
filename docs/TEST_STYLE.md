@@ -51,6 +51,22 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- 'C:\p
 3. 模拟断线后点击刷新，确认能重新打开并查到三个匹配行。关闭标签，确认对应连接和远端工作进程退出。
 4. 用 2105 条短匹配行的隔离样例搜索。预期首批 1000 条、总数 2105。用滚轮或滚动条向下滚动，检查后续批次依次显示第 1001 至 2105 条，且行号连续、无重复。导出应覆盖当时已加载的结果。用超过单行上限的匹配重复验证，检查达到字节预算时仍能继续分页。 [使用前提](../README.zh-CN.md#ssh-远程日志) · [IS-002](impl-spec/002-ssh-log.md)
 
+### AC-05 本机 MCP 查询 SSH 日志
+
+1. 在隔离 Linux OpenSSH 环境准备以下日志，让本机测试 SSH 配置中的别名能读到该文件。
+
+   ```text
+   ERROR id=42 code=500
+   ERROR id=42 code=500
+   ERROR id=42 code=500 retry
+   warning id=42 code=500
+   ERROR id=7 code=500
+   ERROR id=42 code=500
+   ```
+
+2. 给 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST`、`LOGRAM_SSH_TEST_PATH` 分别设置隔离配置文件、测试别名和 Linux 文件的绝对路径。执行 `dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test`。
+3. 自检调用 `search_log` 搜索第 2 至 5 行，检查过滤后总数为 2、返回第 2 行且附带第 1、3 行上下文。随后用 `read_log` 读第 4 行，检查复用连接。断开会话后再次读应重连。用 `list_open_logs` 和 `close_log` 确认关闭前可见、关闭后释放。 [调用示例](../LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
+
 ## 已有自检命令
 
 目标框架为 Windows .NET 8。解决方案构建采用能读取 `LogRAM.slnx` 的 SDK，本机协议自检需要 Python。默认本机自检使用临时样例。`LOGRAM_SSH_TEST_CONFIG` 未设置时，CLI 的 SSH 自检在本机启动工作进程并验证协议。
