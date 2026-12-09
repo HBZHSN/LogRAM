@@ -94,18 +94,40 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(2000, len(self.agent.read(dict(maxLines=2000), self.cancel)["lines"]))
         response = self.search(pattern="error")
         self.assertEqual(2005, response["matchCount"])
-        self.assertEqual(1000, len(response["results"]))
-        numbers = [result["lineNumber"] for result in response["results"]]
+        self.assertEqual(2005, len(response["results"]))
+        capped = self.search(pattern="error", maxResults=1000)
+        self.assertEqual(2005, capped["matchCount"])
+        self.assertEqual(1000, len(capped["results"]))
+        numbers = [result["lineNumber"] for result in capped["results"]]
         for count in (1000, 5):
-            page = self.search(pattern="error", startLine=numbers[-1] + 1, pageOnly=True)
+            page = self.search(pattern="error", startLine=numbers[-1] + 1, maxResults=1000, pageOnly=True)
             self.assertEqual(count, len(page["results"]))
             numbers.extend(result["lineNumber"] for result in page["results"])
             self.assertEqual(numbers[-1] * len(b"error\n"), self.agent.file.tell())
         self.assertEqual(list(range(1, 2006)), numbers)
         self.assertEqual(0, len(self.search(pattern="error", maxResults=0)["results"]))
+        with self.assertRaises(ValueError):
+            self.search(pattern="error", maxReplyBytes=0)
+        with self.assertRaises(ValueError):
+            self.search(pattern="error", maxReplyBytes=worker.MAX_SEARCH_REPLY_BYTES + 1)
+        self.agent.close()
+        self.open((b"info\n" + b"x" * 10000 + b" error\n") * 1200)
+        response = self.search(pattern="error")
+        self.assertEqual(1200, response["matchCount"])
+        self.assertGreater(len(response["results"]), 1000)
+        self.assertLess(len(response["results"]), 1200)
+        numbers = []
+        while len(numbers) < 1200:
+            self.assertTrue(response["results"])
+            self.assertLessEqual(len(json.dumps(response, ensure_ascii=False, separators=(",", ":")).encode()),
+                                 worker.MAX_SEARCH_REPLY_BYTES + 256)
+            numbers.extend(result["lineNumber"] for result in response["results"])
+            if len(numbers) < 1200:
+                response = self.search(pattern="error", startLine=numbers[-1] + 1, pageOnly=True)
+        self.assertEqual(list(range(2, 2401, 2)), numbers)
         self.agent.close()
         self.open((b"info\n" + b"\t" * 20000 + b" error\n") * 150)
-        response = self.search(pattern="error")
+        response = self.search(pattern="error", maxReplyBytes=worker.MAX_REPLY_BYTES)
         self.assertEqual(150, response["matchCount"])
         self.assertIn("[truncated]", response["results"][0]["text"])
         self.assertLess(len(response["results"]), 150)
@@ -116,12 +138,13 @@ class AgentTests(unittest.TestCase):
                             worker.MAX_REPLY_BYTES + 256)
             numbers.extend(result["lineNumber"] for result in response["results"])
             if len(numbers) < 150:
-                response = self.search(pattern="error", startLine=numbers[-1] + 1, pageOnly=True)
+                response = self.search(pattern="error", startLine=numbers[-1] + 1, pageOnly=True,
+                                       maxReplyBytes=worker.MAX_REPLY_BYTES)
         self.assertEqual(list(range(2, 301, 2)), numbers)
         page = self.agent.read(dict(startLine=1, maxLines=500), self.cancel)
         self.assertLessEqual(worker.reply_cost(page), worker.MAX_REPLY_BYTES + 256)
         self.assertIn("[truncated]", page["lines"][1]["text"])
-        reply = self.search(pattern="error", maxResults=10, before=1, after=200)
+        reply = self.search(pattern="error", maxResults=10, before=1, after=200, maxReplyBytes=worker.MAX_REPLY_BYTES)
         self.assertEqual(10, len(reply["results"]))
         self.assertTrue(reply["contextTruncated"])
         self.assertLessEqual(worker.reply_cost(reply), worker.MAX_REPLY_BYTES + 256)

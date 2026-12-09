@@ -27,11 +27,12 @@ public sealed class LocalizedStrings
     public string SshBrowse => T("连接 / 浏览", "Connect / Browse");
     public string SshParent => T("上级目录", "Parent directory");
     public string SshHint => T(
-        "需要远程 Linux 安装 Python 3，以及 SSH 密钥或 ssh-agent 登录。首次连接请先在终端运行 ssh 主机名，核对主机指纹。向下滚动搜索结果会加载下一批，每批最多 1000 条 / 约 1 MiB，单行最多 16 KiB。",
-        "Requires Python 3 on Linux and SSH key or ssh-agent authentication. First run ssh HOST in a terminal to verify its host key. Scroll down to load more matches, up to 1,000 per batch or about 1 MiB. Each line is capped at 16 KiB.");
+        "需要远程 Linux 安装 Python 3，以及 SSH 密钥或 ssh-agent 登录。首次连接请先在终端运行 ssh 主机名，核对主机指纹。向下滚动搜索结果会加载下一批，每批最多约 10 MiB，单行最多 16 KiB；二次搜索点击「全部」会先回传全部结果后再筛选。",
+        "Requires Python 3 on Linux and SSH key or ssh-agent authentication. First run ssh HOST in a terminal to verify its host key. Scroll down to load more matches, up to about 10 MiB per batch (16 KiB per line); clicking All in Find in results loads all remaining matches before filtering.");
     public string SshDirectoryLimited => T("仅显示前 1000 项；可直接输入完整路径。", "Showing up to 1,000 entries; enter a full path to access other files.");
     public string SshExportTip => T("导出已加载的搜索结果", "Export loaded search results");
     public string SshLoadingResults => T("正在加载更多搜索结果…", "Loading more search results…");
+    public string SshLoadingAllResults => T("正在回传全部搜索结果…", "Loading all search results…");
     public string SshSearchChanged => T("远程日志的匹配结果已变化，请刷新后重新搜索。", "Remote matches changed. Refresh the log and search again.");
     public string SshInvalidHost => T("请输入有效的 SSH 主机名。", "Enter a valid SSH host.");
     public string SshConnectionFailed(string error) => T("SSH 连接失败，请检查主机指纹、密钥/ssh-agent 和远程 Python 3。\n", "SSH connection failed. Check the host key, key/ssh-agent authentication and remote Python 3.\n") + error;

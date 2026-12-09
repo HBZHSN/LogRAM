@@ -65,12 +65,13 @@ internal static class SshSelfTest
             await large.OpenAsync(LogTextEncoding.Utf8, default);
             matches.Clear();
             summary = await large.SearchAsync("error", false, false, matches.AddRange, null, default);
-            Check(summary.MatchCount == 300000 && matches.Count == 1000 && large.HasMoreSearchResults,
-                "the first search page is bounded while retaining the full count");
+            var firstBatchCount = matches.Count;
+            Check(summary.MatchCount == 300000 && firstBatchCount > 1000 && firstBatchCount < 300000 && large.HasMoreSearchResults,
+                "the first search page is bounded by the 10 MiB reply budget while retaining the full count");
             await File.AppendAllTextAsync(largePath, "ERROR appended\n");
             var grown = await large.RefreshAsync();
             await large.SearchLinesAsync(grown.OldLineCount, "error", false, false, matches.AddRange, default);
-            Check(large.MatchCount == 300001 && matches.Count == 1000, "live refresh counts new matches after pending pages");
+            Check(large.MatchCount == 300001 && matches.Count == firstBatchCount, "live refresh counts new matches after pending pages");
             try
             {
                 await large.LoadNextSearchPageAsync(new CancellationToken(canceled: true));
@@ -78,8 +79,16 @@ internal static class SshSelfTest
             }
             catch (OperationCanceledException) { }
             var next = await large.LoadNextSearchPageAsync(default);
-            Check(next.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(1001, 1000).Select(line => (long)line)) &&
-                  large.MatchCount == 300001 && large.ReturnedCount == 2000, "retry returns the next page in order after cancellation");
+            Check(next.Count > 1000 &&
+                  next.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(firstBatchCount + 1, next.Count).Select(line => (long)line)) &&
+                  large.MatchCount == 300001 && large.ReturnedCount == firstBatchCount + next.Count,
+                "retry returns the next 10 MiB page in order after cancellation");
+            while (large.HasMoreSearchResults)
+            {
+                var rest = await large.LoadNextSearchPageAsync(default);
+                Check(rest.Count > 0, "subsequent search page returns remaining matches");
+            }
+            Check(large.ReturnedCount == 300001, "paging continues until all matches are returned");
             using var cancel = new CancellationTokenSource();
             try
             {
@@ -122,7 +131,7 @@ internal static class SshSelfTest
                 matches.Clear();
                 var linuxSummary = await live.SearchAsync("info", false, false, matches.AddRange, null, default);
                 var linuxNext = await live.LoadNextSearchPageAsync(default);
-                Check(linuxSummary.MatchCount > 2000 && matches.Count == 1000 && linuxNext.Count == 1000 &&
+                Check(linuxSummary.MatchCount > matches.Count && matches.Count > 1000 && linuxNext.Count > 1000 &&
                       linuxNext[0].LineNumber > matches[^1].LineNumber, "real SSH search continuation");
                 Console.WriteLine("PASS: real OpenSSH connection, remote Linux Python worker, metadata, paging and continued search.");
             }

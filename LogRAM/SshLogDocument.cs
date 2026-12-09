@@ -10,6 +10,8 @@ namespace LogRAM;
 
 internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILogDocument
 {
+    internal const int MaxSearchReplyBytes = 10 * 1024 * 1024;
+    internal const int MaxMcpReplyBytes = 1024 * 1024;
     internal SshTarget Target { get; private set; } = target;
     public string FilePath => Target.DisplayPath;
     public long FileSize { get; private set; }
@@ -67,12 +69,14 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
         return result;
     }
 
-    private Task<JsonElement> RequestSearchAsync(LogQuery query, long startLine, int maxResults, bool pageOnly,
-        CancellationToken token, IProgress<LogSearchProgress>? progress = null, int before = 0, int after = 0) =>
+    private Task<JsonElement> RequestSearchAsync(LogQuery query, long startLine, int? maxResults, bool pageOnly,
+        CancellationToken token, IProgress<LogSearchProgress>? progress = null, int before = 0, int after = 0,
+        int maxReplyBytes = MaxSearchReplyBytes) =>
         session.RequestAsync("search", new
         {
             pattern = query.Pattern ?? "", query.UseRegex, query.CaseSensitive, includes = query.IncludeAny,
-            query.IncludeAll, excludes = query.Exclude, startLine, query.EndLine, maxResults, pageOnly, before, after
+            query.IncludeAll, excludes = query.Exclude, startLine, query.EndLine, maxResults, maxReplyBytes,
+            pageOnly, before, after
         }, token, progress);
 
     private static LogSearchResult[] ReadSearchResults(JsonElement data) =>
@@ -83,7 +87,7 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
         LogQuery query, int maxResults, int before, int after, CancellationToken token)
     {
         var data = await RequestSearchAsync(query, query.StartLine, maxResults, pageOnly: false, token,
-            before: before, after: after).ConfigureAwait(false);
+            before: before, after: after, maxReplyBytes: MaxMcpReplyBytes).ConfigureAwait(false);
         var results = ReadSearchResults(data);
         var lines = results.Select(result => new LogQueryLine(result.LineNumber, result.Text, IsMatch: true));
         if (data.TryGetProperty("context", out var context))
@@ -101,7 +105,7 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
     internal async Task<IReadOnlyList<LogSearchResult>> LoadNextSearchPageAsync(CancellationToken token)
     {
         if (_searchQuery is not { } query || !HasMoreSearchResults) return [];
-        var data = await RequestSearchAsync(query, _lastReturnedLine + 1, 1000, pageOnly: true, token).ConfigureAwait(false);
+        var data = await RequestSearchAsync(query, _lastReturnedLine + 1, maxResults: null, pageOnly: true, token).ConfigureAwait(false);
         var results = ReadSearchResults(data);
         if (results.Length == 0 || ReturnedCount + results.LongLength > MatchCount)
             throw new IOException(Loc.S.SshSearchChanged);
@@ -120,7 +124,7 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
         }
 
         // Keep the loaded results contiguous when live refresh finds matches beyond an unloaded page.
-        var maxResults = incremental && HasMoreSearchResults ? 0 : 1000;
+        int? maxResults = incremental && HasMoreSearchResults ? 0 : null;
         var data = await RequestSearchAsync(query, startLine, maxResults, pageOnly: false, token, progress).ConfigureAwait(false);
         var results = ReadSearchResults(data);
         if (incremental && _lastReturnedLine == startLine)

@@ -13,6 +13,7 @@ import time
 
 MAX_RESULTS = 1000
 MAX_REPLY_BYTES = 1024 * 1024
+MAX_SEARCH_REPLY_BYTES = 10 * 1024 * 1024
 MAX_LINE_BYTES = 16 * 1024
 CHUNK_BYTES = 4 * 1024 * 1024
 WORKING_BYTES = 16 * 1024 * 1024
@@ -285,7 +286,6 @@ class Agent:
                     newLineCount=len(self.starts), isTruncated=truncated)
 
     def search(self, request, event, progress):
-        require_memory(WORKING_BYTES + self.longest * 16)
         pattern = request.get("pattern", "")
         includes, excludes = request.get("includes", []), request.get("excludes", [])
         include_all = request.get("includeAll", [])
@@ -301,17 +301,25 @@ class Agent:
             excludes = [term.casefold() for term in excludes]
         first = max(0, int(request.get("startLine", 1)) - 1)
         last = request.get("endLine")
-        if last is not None and (not isinstance(last, int) or last <= first):
+        if last is not None and (isinstance(last, bool) or not isinstance(last, int) or last <= first):
             raise ValueError("endLine must be at least startLine")
         stop = len(self.starts) if last is None else min(last, len(self.starts))
-        max_results = request.get("maxResults", MAX_RESULTS)
-        if not isinstance(max_results, int) or not 0 <= max_results <= MAX_RESULTS:
-            raise ValueError("maxResults must be between 0 and 1000")
+        max_results = request.get("maxResults")
+        if max_results is not None and (isinstance(max_results, bool) or not isinstance(max_results, int) or max_results < 0):
+            raise ValueError("maxResults must be a non-negative integer")
+        reply_limit = request.get("maxReplyBytes")
+        if reply_limit is None:
+            reply_limit = MAX_SEARCH_REPLY_BYTES
+        elif isinstance(reply_limit, bool) or not isinstance(reply_limit, int) or not 1 <= reply_limit <= MAX_SEARCH_REPLY_BYTES:
+            raise ValueError("maxReplyBytes must be between 1 and %d" % MAX_SEARCH_REPLY_BYTES)
         before, after = request.get("before", 0), request.get("after", 0)
-        if any(not isinstance(value, int) or not 0 <= value <= 200 for value in (before, after)):
+        if any(isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 200 for value in (before, after)):
             raise ValueError("before and after must be between 0 and 200")
         page_only = request.get("pageOnly", False)
+        reply_working = 0 if max_results == 0 else reply_limit
+        require_memory(WORKING_BYTES + self.longest * 16 + reply_working)
         count, results, used, matches = 0, [], 0, False
+        limit_reached = max_results == 0
         last_progress = time.monotonic()
         if first < stop:
             self.file.seek(self.starts[first])
@@ -320,7 +328,7 @@ class Agent:
             start = self.file.tell()
             end = self.starts[index + 1] if index + 1 < len(self.starts) else self.size
             if end - start > self.longest:
-                require_memory(WORKING_BYTES + (end - start) * 16)
+                require_memory(WORKING_BYTES + (end - start) * 16 + reply_working)
             raw = self.file.read(end - start)
             if len(raw) != end - start:
                 raise OSError("The log changed while searching; refresh it")
@@ -342,32 +350,34 @@ class Agent:
                        and not any(term in comparable for term in excludes))
             if matches:
                 count += 1
-                if len(results) < max_results and used < MAX_REPLY_BYTES:
+                if not limit_reached:
                     clipped = len(raw) > MAX_LINE_BYTES
                     displayed = decode(raw[:MAX_LINE_BYTES], self.encoding, start == 0)
                     if clipped:
                         displayed += " … [truncated]"
                     result = dict(lineNumber=index + 1, offset=start, text=displayed)
                     cost = reply_cost(result)
-                    if used + cost <= MAX_REPLY_BYTES:
+                    if not results or used + cost <= reply_limit:
                         results.append(result)
                         used += cost
+                        if used >= reply_limit or (max_results is not None and len(results) >= max_results):
+                            limit_reached = True
                     else:
-                        used = MAX_REPLY_BYTES
-                if page_only and (len(results) >= max_results or used >= MAX_REPLY_BYTES):
+                        limit_reached = True
+                if page_only and limit_reached:
                     break
             if time.monotonic() - last_progress >= 0.25:
-                require_memory(WORKING_BYTES + self.longest * 16)
+                require_memory(WORKING_BYTES + self.longest * 16 + reply_working)
                 progress(dict(bytesRead=self.file.tell(), totalBytes=self.size, matchCount=count))
                 last_progress = time.monotonic()
         if not page_only:
             progress(dict(bytesRead=self.size, totalBytes=self.size, matchCount=count))
         reply = dict(matchCount=count, results=results, lastLineMatched=matches)
         if (before or after) and results:
-            reply["context"], reply["contextTruncated"] = self.search_context(results, before, after, used, event)
+            reply["context"], reply["contextTruncated"] = self.search_context(results, before, after, used, reply_limit, event)
         return reply
 
-    def search_context(self, matches, before, after, used, event):
+    def search_context(self, matches, before, after, used, reply_limit, event):
         lines = []
         seen = {match["lineNumber"] for match in matches}
         for match in matches:
@@ -378,7 +388,7 @@ class Agent:
                 check_cancel(event)
                 line = dict(lineNumber=line_number, text=self.line(line_number - 1)["text"], isMatch=False)
                 cost = reply_cost(line)
-                if used + cost > MAX_REPLY_BYTES:
+                if used + cost > reply_limit:
                     return lines, True
                 used += cost
                 seen.add(line_number)
