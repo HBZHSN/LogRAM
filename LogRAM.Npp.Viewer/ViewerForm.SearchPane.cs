@@ -161,11 +161,15 @@ internal sealed partial class ViewerForm
         _resultFindInput.TextChanged += (_, _) =>
         {
             if (_syncingResultFind || _current is null) return;
-            if (_current.MatchCount > 5000)
+            if (_current.MatchCount > 5000 && !string.IsNullOrEmpty(_resultFindInput.Text))
             {
                 _resultFindDirty = true;
                 _resultFindDebounce.Stop();
                 _resultFindDebounce.Start();
+                if (_current.RemoteDocument?.HasMoreSearchResults == true && !_busy && !_dialogOpen)
+                {
+                    _resultFindAll.Enabled = true;
+                }
             }
             else
             {
@@ -179,12 +183,13 @@ internal sealed partial class ViewerForm
             if (e.KeyCode == Keys.Enter)
             {
                 e.SuppressKeyPress = true;
-                NavigateResultFind(e.Shift ? -1 : 1);
+                if (!_busy) NavigateResultFind(e.Shift ? -1 : 1);
             }
             else if (e.KeyCode == Keys.Escape)
             {
                 e.SuppressKeyPress = true;
-                CloseResultFindBar();
+                if (_busy) _operation?.Cancel();
+                else CloseResultFindBar();
             }
         };
         _resultFindCase.CheckedChanged += (_, _) =>
@@ -196,7 +201,7 @@ internal sealed partial class ViewerForm
         };
         _resultFindPrev.Click += (_, _) => NavigateResultFind(-1);
         _resultFindNext.Click += (_, _) => NavigateResultFind(1);
-        _resultFindAll.Click += (_, _) => CommitSecondarySearchAll();
+        _resultFindAll.Click += async (_, _) => await CommitSecondarySearchAllAsync();
         _resultFindClose.Click += (_, _) => CloseResultFindBar();
     }
 
@@ -374,11 +379,52 @@ internal sealed partial class ViewerForm
         if (row >= 0 && row < _results.RowCount) _results.Rows[row].Selected = true;
     }
 
-    internal void CommitSecondarySearchAll()
+    internal async Task CommitSecondarySearchAllAsync()
     {
+        if (_busy || _dialogOpen || _closing || _current is null) return;
         FlushPendingResultFind();
-        if (_current is null || _current.ResultFindMatchCount == 0) return;
-        _current.CommitSecondarySearchAll();
+        var query = _resultFindInput.Text;
+        if (string.IsNullOrEmpty(query)) return;
+
+        var session = _current;
+        if (session.RemoteDocument is { HasMoreSearchResults: true } remote)
+        {
+            var completed = false;
+            await RunOperationAsync(async token =>
+            {
+                if (_current != session || !remote.HasMoreSearchResults)
+                {
+                    completed = _current == session && !remote.HasMoreSearchResults;
+                    return;
+                }
+
+                var status = _status.Text;
+                var showingDocumentStatus = _showingDocumentStatus;
+                SetTransientStatus(Loc.S.SshLoadingAllResults);
+                UpdateProgress(session.MatchCount, session.TotalMatchCount);
+                while (remote.HasMoreSearchResults)
+                {
+                    await session.LoadNextSearchPageAsync(token);
+                    if (_closing || _current != session) return;
+                    UpdateProgress(session.MatchCount, session.TotalMatchCount);
+                    UpdatePages();
+                }
+
+                completed = true;
+                if (showingDocumentStatus) DocumentStatus();
+                else SetTransientStatus(status ?? "");
+            });
+
+            if (_closing || _current != session) return;
+            var preferred = session.CurrentResultFindIndex >= 0 && session.CurrentResultFindIndex < session.ResultFindMatchCount
+                ? session.ResultFindMatchAt(session.CurrentResultFindIndex)
+                : -1;
+            ExecuteResultFind(navigateToSource: false, preferredResultIndex: preferred, revealMatch: false);
+            if (!completed) return;
+        }
+
+        if (session.ResultFindMatchCount == 0) return;
+        session.CommitSecondarySearchAll();
         UpdateSidePane();
     }
 
@@ -400,6 +446,8 @@ internal sealed partial class ViewerForm
     {
         var query = _resultFindInput.Text;
         var count = _current?.ResultFindMatchCount ?? 0;
+        var hasMoreRemote = _current?.RemoteDocument?.HasMoreSearchResults == true;
+        var canInteract = !_busy && !_dialogOpen && _current is not null;
         if (string.IsNullOrEmpty(query))
         {
             _resultFindCount.Text = "";
@@ -413,9 +461,11 @@ internal sealed partial class ViewerForm
         }
 
         var hasMatches = count > 0;
-        _resultFindPrev.Enabled = hasMatches;
-        _resultFindNext.Enabled = hasMatches;
-        _resultFindAll.Enabled = hasMatches;
+        _resultFindInput.ReadOnly = !canInteract;
+        _resultFindCase.Enabled = canInteract;
+        _resultFindPrev.Enabled = canInteract && hasMatches;
+        _resultFindNext.Enabled = canInteract && hasMatches;
+        _resultFindAll.Enabled = canInteract && !string.IsNullOrEmpty(query) && (hasMatches || hasMoreRemote);
     }
 
     internal void SelectSideTab(SidePaneTab tab)

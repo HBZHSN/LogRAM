@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -343,11 +344,18 @@ public sealed partial class MainWindow
         if (e.Key == Key.Escape && _isResultFindOpen && IsFocusInSearchResultsArea())
         {
             e.Handled = true;
-            CloseResultFindBar();
+            if (_isSearching)
+            {
+                _searchCts?.Cancel();
+            }
+            else
+            {
+                CloseResultFindBar();
+            }
             return true;
         }
 
-        if (e.Key == Key.F3 && _isResultFindOpen && _resultFindMatches.Count > 0 && IsFocusInSearchResultsArea())
+        if (e.Key == Key.F3 && !_isSearching && _isResultFindOpen && _resultFindMatches.Count > 0 && IsFocusInSearchResultsArea())
         {
             e.Handled = true;
             NavigateResultFindMatch((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? -1 : 1);
@@ -403,11 +411,15 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (_searchResults.Count > 5000)
+        if (_searchResults.Count > 5000 && !string.IsNullOrEmpty(ResultFindTextBox.Text))
         {
             _resultFindDirty = true;
             _resultFindDebounceTimer.Stop();
             _resultFindDebounceTimer.Start();
+            if (_document is SshLogDocument { HasMoreSearchResults: true } && !_isSearching && !_isOpening && !_isRefreshingLive)
+            {
+                ResultFindAllButton.IsEnabled = true;
+            }
             return;
         }
 
@@ -421,21 +433,34 @@ public sealed partial class MainWindow
         if (e.Key == Key.Enter)
         {
             e.Handled = true;
-            NavigateResultFindMatch((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? -1 : 1);
+            if (!_isSearching)
+            {
+                NavigateResultFindMatch((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? -1 : 1);
+            }
             return;
         }
 
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            CloseResultFindBar();
+            if (_isSearching)
+            {
+                _searchCts?.Cancel();
+            }
+            else
+            {
+                CloseResultFindBar();
+            }
             return;
         }
 
         if (e.Key == Key.F3)
         {
             e.Handled = true;
-            NavigateResultFindMatch((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? -1 : 1);
+            if (!_isSearching)
+            {
+                NavigateResultFindMatch((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? -1 : 1);
+            }
         }
     }
 
@@ -461,9 +486,9 @@ public sealed partial class MainWindow
         NavigateResultFindMatch(1);
     }
 
-    private void ResultFindAllButton_Click(object sender, RoutedEventArgs e)
+    private async void ResultFindAllButton_Click(object sender, RoutedEventArgs e)
     {
-        CommitSecondarySearchAll();
+        await CommitSecondarySearchAllAsync();
     }
 
     private void ResultFindCloseButton_Click(object sender, RoutedEventArgs e)
@@ -600,9 +625,33 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void CommitSecondarySearchAll()
+    internal async Task CommitSecondarySearchAllAsync()
     {
+        if (_isOpening || _isSearching || _isRefreshingLive)
+        {
+            return;
+        }
+
         FlushPendingResultFind();
+        var query = ResultFindTextBox.Text;
+        if (string.IsNullOrEmpty(query))
+        {
+            return;
+        }
+
+        if (_document is SshLogDocument { HasMoreSearchResults: true } remote)
+        {
+            if (!await LoadAllRemoteSearchResultsAsync(remote))
+            {
+                return;
+            }
+
+            var previousResultIndex = _currentResultFindIndex >= 0 && _currentResultFindIndex < _resultFindMatches.Count
+                ? _resultFindMatches[_currentResultFindIndex]
+                : -1;
+            ExecuteResultFind(navigateToSource: false, preferredResultIndex: previousResultIndex, revealMatch: false);
+        }
+
         if (_resultFindMatches.Count == 0)
         {
             return;
@@ -617,7 +666,7 @@ public sealed partial class MainWindow
             }
         }
 
-        _secondarySearchQuery = ResultFindTextBox.Text;
+        _secondarySearchQuery = query;
         _secondaryTopIndex = 0;
         _activeRightPaneTab = RightPaneTab.SecondarySearch;
         ResetSideHorizontalScroll();
@@ -631,6 +680,8 @@ public sealed partial class MainWindow
     {
         var query = ResultFindTextBox.Text;
         var hasMatches = _resultFindMatches.Count > 0;
+        var isBusy = _isSearching || _isOpening || _isRefreshingLive;
+        var hasMoreRemote = _document is SshLogDocument { HasMoreSearchResults: true };
         if (string.IsNullOrEmpty(query))
         {
             ResultFindCountTextBlock.Text = string.Empty;
@@ -641,9 +692,11 @@ public sealed partial class MainWindow
             ResultFindCountTextBlock.Text = Loc.S.ResultFindMatchCount(current, _resultFindMatches.Count);
         }
 
-        ResultFindPrevButton.IsEnabled = hasMatches;
-        ResultFindNextButton.IsEnabled = hasMatches;
-        ResultFindAllButton.IsEnabled = hasMatches;
+        ResultFindTextBox.IsReadOnly = isBusy;
+        ResultFindCaseButton.IsEnabled = !isBusy;
+        ResultFindPrevButton.IsEnabled = hasMatches && !isBusy;
+        ResultFindNextButton.IsEnabled = hasMatches && !isBusy;
+        ResultFindAllButton.IsEnabled = !isBusy && !string.IsNullOrEmpty(query) && (hasMatches || hasMoreRemote);
     }
 
     private void ScheduleSearchFindHighlight()

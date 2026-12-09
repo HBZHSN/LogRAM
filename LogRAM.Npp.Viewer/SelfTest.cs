@@ -234,7 +234,7 @@ internal static class SelfTest
             Check(findCount.Text == "2/2", "result find navigates next");
             viewer.NavigateResultFind(1);
             Check(findCount.Text == "1/2", "result find wraps around");
-            viewer.CommitSecondarySearchAll();
+            Pump(viewer.CommitSecondarySearchAllAsync());
             var pinnedTabBtn = Field<Button>(viewer, "_pinnedTabBtn");
             var secondaryTabBtn = Field<Button>(viewer, "_secondaryTabBtn");
             Check(pinnedTabBtn.Text.Contains("2") && secondaryTabBtn.Text.Contains("2") &&
@@ -266,8 +266,10 @@ internal static class SelfTest
             Pump(viewer.OpenFileAsync(first, LogTextEncoding.Utf8));
             Check(Field<LogSession>(viewer, "_current").Document.EncodingKind == LogTextEncoding.Utf8 && query.Text == "error", "encoding switch preserves query");
 
+            var sshPadding = new string('p', 9500);
             var sshSample = CreateFile(directory, "sample.log", "INFO one\nERROR remote\n中文 tail\n"
-                + string.Concat(Enumerable.Range(1, 2105).Select(index => $"PAGE {index:D4}\n")));
+                + string.Concat(Enumerable.Range(1, 2300).Select(index =>
+                    $"PAGE {index:D4}{(index is 10 or 1500 or 2299 ? " ALPHA" : "")}{(index == 2299 ? " TAIL_ONLY" : "")} {sshPadding}\n")));
             CreateFile(directory, "sample-extra.log", "INFO two\n");
             using var remoteWorker = PumpResult(StartSshWorkerAsync());
             var remoteDoc = new SshLogDocument(new SshTarget(SshConfig.DefaultPath, "linux-prod", sshSample), remoteWorker);
@@ -280,16 +282,41 @@ internal static class SelfTest
             query.Text = "error";
             Pump((Task)Call(viewer, "SearchAsync")!);
             Check(Field<LogSession>(viewer, "_current").MatchCount == 1 && Field<LogSession>(viewer, "_current").GetResultLineText(0) == "ERROR remote", "UI remote search");
-            query.Text = "^PAGE \\d+$";
+            query.Text = "^PAGE \\d+";
             Field<ToolStripButton>(viewer, "_regex").Checked = true;
             Pump((Task)Call(viewer, "SearchAsync")!);
             var paged = Field<LogSession>(viewer, "_current");
-            Check(paged.MatchCount == 1000 && paged.TotalMatchCount == 2105, "remote results initially show one page");
-            Pump((Task)Call(viewer, "ScrollResultsToAsync", 1000L)!);
-            Check(paged.MatchCount == 2000 && paged.GetResultLineText(1000) == "PAGE 1001", "scroll shows the first result after 1000");
-            Pump((Task)Call(viewer, "ScrollResultsToAsync", 2105L)!);
-            Check(paged.MatchCount == 2105 && paged.GetResultLineText(2104) == "PAGE 2105" &&
-                  Enumerable.Range(0, 2105).All(index => paged.MatchLine(index) == index + 4), "remote scrolling reaches every result in order");
+            var firstRemoteBatch = paged.MatchCount;
+            Check(firstRemoteBatch > 1000 && firstRemoteBatch < 2300 && paged.TotalMatchCount == 2300 && paged.RemoteDocument!.HasMoreSearchResults,
+                "remote results initially show one 10 MiB page");
+            Pump((Task)Call(viewer, "ScrollResultsToAsync", (long)firstRemoteBatch)!);
+            var secondRemoteTotal = paged.MatchCount;
+            Check(secondRemoteTotal > firstRemoteBatch && secondRemoteTotal < 2300 && paged.GetResultLineText(firstRemoteBatch).StartsWith($"PAGE {firstRemoteBatch + 1:D4}"),
+                "scroll shows the first result of the second 10 MiB page");
+            Pump((Task)Call(viewer, "ScrollResultsToAsync", 2300L)!);
+            Check(paged.MatchCount == 2300 && paged.GetResultLineText(2299).StartsWith("PAGE 2300") &&
+                  Enumerable.Range(0, 2300).All(index => paged.MatchLine(index) == index + 4), "remote scrolling reaches every result in order");
+
+            // Remote secondary search "All" loads all remaining batches even when batch 1 has 0 matches or partial matches.
+            Pump((Task)Call(viewer, "SearchAsync")!);
+            Check(paged.MatchCount == firstRemoteBatch && paged.RemoteDocument!.HasMoreSearchResults, "fresh remote search starts at first 10 MiB batch");
+            viewer.OpenResultFindBar();
+            findInput.Text = "TAIL_ONLY";
+            Check(findCount.Text == Loc.S.ResultFindNoMatches && Field<Button>(viewer, "_resultFindAll").Enabled,
+                "NPP All button stays enabled on partially loaded SSH results even with 0 matches in batch 1");
+            Pump(viewer.CommitSecondarySearchAllAsync());
+            Check(paged.MatchCount == 2300 && !paged.RemoteDocument!.HasMoreSearchResults &&
+                  paged.SecondaryCount == 1 && paged.SecondaryAt(0).LineNumber == 2302,
+                "NPP All fetches all remote batches and finds match in final batch");
+            Pump((Task)Call(viewer, "SearchAsync")!);
+            findInput.Text = "ALPHA";
+            Check(findCount.Text == "1/1", "NPP initially sees only batch-1 ALPHA match");
+            Pump(viewer.CommitSecondarySearchAllAsync());
+            Check(paged.MatchCount == 2300 && !paged.RemoteDocument!.HasMoreSearchResults &&
+                  paged.SecondaryCount == 3 &&
+                  paged.SecondaryAt(0).LineNumber == 13 && paged.SecondaryAt(1).LineNumber == 1503 && paged.SecondaryAt(2).LineNumber == 2302,
+                "NPP All fetches all remote batches and collects matches from every batch");
+            viewer.CloseResultFindBar();
             Call(viewer, "DocumentStatus");
             Check(Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("linux-prod"), "status bar shows remote host and memory");
 

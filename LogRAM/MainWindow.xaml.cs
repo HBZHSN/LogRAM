@@ -2552,9 +2552,80 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            _searchCts = null;
+            if (ReferenceEquals(_searchCts, cts))
+            {
+                _searchCts = null;
+            }
             _isSearching = false;
             RefreshResultFindAfterBatch(revealMatch: false);
+            UpdateControlState();
+        }
+    }
+
+    private async Task<bool> LoadAllRemoteSearchResultsAsync(SshLogDocument remote)
+    {
+        if (_isOpening || _isSearching || _isRefreshingLive || _activeSearchCriteria is null ||
+            !ReferenceEquals(_document, remote) || !remote.HasMoreSearchResults)
+        {
+            return ReferenceEquals(_document, remote) && !remote.HasMoreSearchResults;
+        }
+
+        var tab = _currentTab;
+        using var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        _isSearching = true;
+        var completed = false;
+        var previousStatus = SearchStatusTextBlock.Text;
+        SearchProgressBar.Value = remote.MatchCount > 0
+            ? Math.Clamp(remote.ReturnedCount * 100.0 / remote.MatchCount, 0, 100)
+            : 0;
+        SearchProgressBar.Visibility = Visibility.Visible;
+        SearchStatusTextBlock.Text = Loc.S.SshLoadingAllResults;
+        UpdateControlState();
+        try
+        {
+            while (remote.HasMoreSearchResults)
+            {
+                var batch = await remote.LoadNextSearchPageAsync(cts.Token);
+                if (!ReferenceEquals(tab, _currentTab) || !ReferenceEquals(_document, remote))
+                {
+                    return false;
+                }
+
+                await AddSearchResultBatchCore(batch, followWhenAtEnd: false);
+                SearchProgressBar.Value = remote.MatchCount > 0
+                    ? Math.Clamp(remote.ReturnedCount * 100.0 / remote.MatchCount, 0, 100)
+                    : 100;
+            }
+
+            SearchStatusTextBlock.Text = previousStatus;
+            completed = true;
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            SearchStatusTextBlock.Text = Loc.S.SearchCancelled(_searchResults.Count);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            SearchStatusTextBlock.Text = Loc.S.SearchFailedTitle;
+            await ShowErrorAsync(Loc.S.SearchFailedTitle, DescribeException(ex));
+            return false;
+        }
+        finally
+        {
+            if (ReferenceEquals(_searchCts, cts))
+            {
+                _searchCts = null;
+            }
+
+            _isSearching = false;
+            SearchProgressBar.Visibility = Visibility.Collapsed;
+            if (!completed)
+            {
+                RefreshResultFindAfterBatch(revealMatch: false);
+            }
             UpdateControlState();
         }
     }
@@ -2812,6 +2883,7 @@ public sealed partial class MainWindow : Window
         NextResultButton.IsEnabled = _searchResults.Count > 0 && !_isOpening && !_isRefreshingLive;
         CancelSearchButton.IsEnabled = _isSearching;
         DocumentTabsListBox.IsEnabled = canChangeDocument;
+        UpdateResultFindUi();
         UpdateLogScrollAvailability();
         UpdateLogScrollThumb();
     }

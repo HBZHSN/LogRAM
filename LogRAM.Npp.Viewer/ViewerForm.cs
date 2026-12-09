@@ -441,6 +441,7 @@ internal sealed partial class ViewerForm : Form
         _cancel.Enabled = busy;
         _progress.Visible = busy;
         _progress.Value = 0;
+        UpdateResultFindUi();
     }
 
     private void UpdateProgress(long done, long total)
@@ -645,19 +646,21 @@ internal sealed partial class ViewerForm : Form
             case Keys.Control | Keys.Tab: Native.PostMessage(_parent, Native.CommandMessage, (IntPtr)44095, IntPtr.Zero); return true;
             case Keys.Control | Keys.Shift | Keys.Tab: Native.PostMessage(_parent, Native.CommandMessage, (IntPtr)44096, IntPtr.Zero); return true;
             case Keys.F3:
+                if (_busy) return true;
                 if (_current?.IsResultFindOpen == true && _current.ResultFindMatchCount > 0 && IsFocusInResultsArea())
                     NavigateResultFind(1);
                 else
                     NavigateMatch(1);
                 return true;
             case Keys.Shift | Keys.F3:
+                if (_busy) return true;
                 if (_current?.IsResultFindOpen == true && _current.ResultFindMatchCount > 0 && IsFocusInResultsArea())
                     NavigateResultFind(-1);
                 else
                     NavigateMatch(-1);
                 return true;
             case Keys.Escape:
-                if (_current?.IsResultFindOpen == true && IsFocusInResultsArea())
+                if (!_busy && _current?.IsResultFindOpen == true && IsFocusInResultsArea())
                     CloseResultFindBar();
                 else
                     _operation?.Cancel();
@@ -703,6 +706,7 @@ internal sealed partial class ViewerForm : Form
                         await remoteSession.FetchSourcePageAsync(remoteSession.SourceTop, Math.Max(VisibleRows(_source) * 2, 100), _closingCts.Token);
                         if (_closing || _current != remoteSession) return;
                         UpdatePages();
+                        UpdateResultFindUi();
                         DocumentStatus();
                     }
                     else if (_showingDocumentStatus) DocumentStatus();

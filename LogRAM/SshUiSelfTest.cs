@@ -20,8 +20,10 @@ internal static class SshUiSelfTest
     {
         Directory.CreateDirectory(outputPath);
         var path = Path.Combine(outputPath, "sample.log");
+        var padding = new string('p', 9500);
         await File.WriteAllTextAsync(path, "INFO first\nERROR first\nINFO middle\n中文错误\nERROR last\n"
-            + string.Concat(Enumerable.Range(1, 2105).Select(index => $"PAGE {index:D4}\n")));
+            + string.Concat(Enumerable.Range(1, 2300).Select(index =>
+                $"PAGE {index:D4}{(index is 10 or 1500 or 2299 ? " ALPHA" : "")}{(index == 2299 ? " TAIL_ONLY" : "")} {padding}\n")));
         await File.WriteAllTextAsync(Path.Combine(outputPath, "sample-other.log"), "INFO other\n");
         MainWindow? window = null;
         SshOpenDialog? dialog = null;
@@ -49,7 +51,7 @@ internal static class SshUiSelfTest
             await (Task)Call(window, "StartSearchAsync")!;
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(Get<TextBox>(window, "SearchContentBox").Text.Contains("ERROR last"), "remote search results rendered");
-            Check(Get<TextBlock>(window, "SearchResultStatusTextBlock").ToolTip?.ToString()?.Contains("1 MiB") == true, "remote result limit is visible");
+            Check(Get<TextBlock>(window, "SearchResultStatusTextBlock").ToolTip?.ToString()?.Contains("10 MiB") == true, "remote result limit is visible");
             var firstPage = (Task)Call(window, "LoadPageByLineNumberAsync", 1L, true)!;
             var lastPage = (Task)Call(window, "LoadPageByLineNumberAsync", 4L, true)!;
             await Task.WhenAll(firstPage, lastPage);
@@ -66,16 +68,53 @@ internal static class SshUiSelfTest
             var sshResults = Get<RangeObservableCollection<LogSearchResult>>(window, "_searchResults");
             Get<TextBox>(window, "SearchTextBox").Text = "in(page);notin(skip)";
             await (Task)Call(window, "StartSearchAsync")!;
-            Check(sshResults.Count == 1000 && remote.MatchCount == 2105, "SSH search initially renders one batch");
+            var firstBatch = sshResults.Count;
+            Check(firstBatch > 1000 && firstBatch < 2300 && remote.MatchCount == 2300 && remote.HasMoreSearchResults,
+                "SSH search initially renders one 10 MiB batch");
             Get<TextBox>(window, "SearchTextBox").Text = "different unsubmitted query";
             Call(window, "SetSearchScrollFromThumbTop", Get<FrameworkElement>(window, "SearchScrollTrack").ActualHeight);
-            await WaitUntilAsync(() => sshResults.Count == 2000 && !Get<bool>(window, "_isSearching"));
-            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -48000) { RoutedEvent = Mouse.PreviewMouseWheelEvent };
+            await WaitUntilAsync(() => sshResults.Count > firstBatch && !Get<bool>(window, "_isSearching"));
+            var secondBatchTotal = sshResults.Count;
+            Check(secondBatchTotal > firstBatch && secondBatchTotal < 2300 && remote.HasMoreSearchResults,
+                "scrollbar loads the second 10 MiB page of the submitted query");
+            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -60000) { RoutedEvent = Mouse.PreviewMouseWheelEvent };
             Get<Grid>(window, "SearchGrid").RaiseEvent(wheel);
-            await WaitUntilAsync(() => sshResults.Count == 2105 && !Get<bool>(window, "_isSearching"));
-            Check(sshResults.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(6, 2105).Select(line => (long)line)) &&
-                  Get<TextBox>(window, "SearchContentBox").Text.Contains("PAGE 2105") && !remote.HasMoreSearchResults,
-                  "scrollbar and wheel load successive pages of the submitted query");
+            await WaitUntilAsync(() => sshResults.Count == 2300 && !Get<bool>(window, "_isSearching"));
+            Check(sshResults.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(6, 2300).Select(line => (long)line)) &&
+                  Get<TextBox>(window, "SearchContentBox").Text.Contains("PAGE 2300") && !remote.HasMoreSearchResults,
+                  "scrollbar and wheel load successive 10 MiB pages of the submitted query");
+
+            // Secondary search "All" on partially loaded SSH results: must load all remaining batches before filtering.
+            Get<TextBox>(window, "SearchTextBox").Text = "in(page);notin(skip)";
+            await (Task)Call(window, "StartSearchAsync")!;
+            Check(sshResults.Count == firstBatch && remote.HasMoreSearchResults, "fresh SSH search starts at first 10 MiB batch");
+            window.OpenResultFindBar();
+            Get<TextBox>(window, "ResultFindTextBox").Text = "TAIL_ONLY";
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(Get<TextBlock>(window, "ResultFindCountTextBlock").Text == Loc.S.ResultFindNoMatches &&
+                  Get<Button>(window, "ResultFindAllButton").IsEnabled,
+                  "All button stays enabled on partially loaded SSH results even with 0 matches in loaded batch");
+            await window.CommitSecondarySearchAllAsync();
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(sshResults.Count == 2300 && !remote.HasMoreSearchResults &&
+                  Get<TextBlock>(window, "ResultFindCountTextBlock").Text == "1/1" &&
+                  Get<TextBox>(window, "SideLineNumberBox").Text == "2304",
+                  "clicking All with 0 loaded matches fetches all remote batches and finds match in last batch");
+
+            // Also verify secondary search "All" merges matches across batch 1, batch 2, and batch 3.
+            Get<TextBox>(window, "SearchTextBox").Text = "in(page);notin(skip)";
+            await (Task)Call(window, "StartSearchAsync")!;
+            Check(sshResults.Count == firstBatch && remote.HasMoreSearchResults, "second SSH search resets to first batch");
+            Get<TextBox>(window, "ResultFindTextBox").Text = "ALPHA";
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(Get<TextBlock>(window, "ResultFindCountTextBlock").Text == "1/1", "only batch-1 ALPHA is initially visible");
+            await window.CommitSecondarySearchAllAsync();
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(sshResults.Count == 2300 && !remote.HasMoreSearchResults &&
+                  Get<TextBlock>(window, "ResultFindCountTextBlock").Text == "1/3" &&
+                  Get<TextBox>(window, "SideLineNumberBox").Text == "15\n1505\n2304",
+                  "clicking All fetches all remote batches and includes matches from every batch");
+            window.CloseResultFindBar();
 
             // Verify Requirement 1 (TextBox leading whitespace fix), Requirement 2 (case-insensitive advanced search),
             // Requirement 3 (line-number pinning to right pane), and Requirement 4 (Ctrl+F in-results find + All + tab switching).
@@ -142,7 +181,7 @@ internal static class SshUiSelfTest
             Check(Get<TextBlock>(window, "ResultFindCountTextBlock").Text == "2/2", "result find next match");
             window.NavigateResultFindMatch(1);
             Check(Get<TextBlock>(window, "ResultFindCountTextBlock").Text == "1/2", "result find wraps around");
-            window.CommitSecondarySearchAll();
+            await window.CommitSecondarySearchAllAsync();
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             var pinnedTab = Get<ToggleButton>(window, "PinnedTabButton");
             var secondaryTab = Get<ToggleButton>(window, "SecondarySearchTabButton");
