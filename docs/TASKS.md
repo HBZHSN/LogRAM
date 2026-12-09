@@ -159,4 +159,8 @@
 | `LogRAM.exe --ssh-ui-self-test <输出目录>`（同步等待退出码 0） | 通过，覆盖 10 MiB 提示文案、约 22 MiB 三批滚动/滚轮加载，以及二次搜索「全部」在首批 0 命中和横跨三批时自动回传全部 2300 条并完整展示。 |
 | `python -B site/build.py` | 生成 22 个页面并通过站点构建校验。 |
 
-- 待验证项：真实远程 Linux OpenSSH 主机端到端联调与 Notepad++ 便携宿主集成回归本次未执行，可按 [复验指南](TEST_STYLE.md#界面与真实环境) 安排；本机发布与替换安装未在本次授权范围内，未执行。
+- 按后续授权完成本机 GUI、MCP 与 CLI 的 `win-x64` 单文件 `1.5.1`（`ef6b4e8`）构建与备份替换，发布包与安装目标 SHA-256 一致，且从安装路径复跑自检全部通过：
+  - GUI：`C:\Program Files\LogRAM\LogRAM.exe`（原版本备份为 `LogRAM-1.5.1-20261209-103851.exe.bak`），`--ssh-ui-self-test` 退出码 0 通过。
+  - MCP：`%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe`（原版本备份为 `LogRAM-mcp-1.5.1-20261209-103851.exe.bak`，运行中的旧 MCP 进程保留到客户端重启），`--self-test` 通过。
+  - CLI：`%USERPROFILE%\.local\bin\LogRAM-cli.exe` 与 `C:\Program Files\LogRAM\LogRAM-cli.exe`（原 1.5.0 均已备份为 `LogRAM-cli-1.5.0-20261209-103851.exe.bak`），两处 `--ssh-self-test` 均通过。
+- 待验证项：真实远程 Linux OpenSSH 主机端到端联调与 Notepad++ 便携宿主集成回归本次未执行，可按 [复验指南](TEST_STYLE.md#界面与真实环境) 安排。
