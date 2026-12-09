@@ -206,7 +206,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
     <thead><tr><th>保护项</th><th>具体机制</th></tr></thead>
     <tbody>
       <tr><td>远端内存预算</td><td>打开前固定缓冲预检行数与最长行，同时受 Linux 可用内存与 cgroup v1/v2 剩余额度约束，强制预留 <strong>20% 或 64 MiB（取较大值）</strong>；不足时拒绝分配并保留原有有效索引。</td></tr>
-      <tr><td>搜索结果分页</td><td>显示完整命中数，向下滚动自动加载下一批，每批最多 <strong>1,000 条或约 1 MiB</strong>。单行超过 <strong>16 KiB</strong> 时标记截断。</td></tr>
+      <tr><td>搜索结果分页</td><td>显示完整命中数，向下滚动自动加载下一批，每批最多约 <strong>10 MiB</strong>；结果区 <code>Ctrl+F</code> 二次搜索点击「全部」会自动回传全部剩余结果后再筛选。单行超过 <strong>16 KiB</strong> 时标记截断。</td></tr>
       <tr><td>远端实时内存状态</td><td>状态栏空闲每 2 秒刷新远端可用内存与工作进程物理 RSS；断线明确显示不可用而非误报为 0。</td></tr>
       <tr><td>标签生命周期管理</td><td>关闭远程标签即自动结束对应 SSH 会话并释放全部远端内存。</td></tr>
     </tbody>

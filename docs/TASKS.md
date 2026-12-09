@@ -141,3 +141,22 @@
 | `dotnet publish LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:PublishProfile=win-x64 -p:Version=1.5.1` | 本地 x64 单文件构建通过。包内自检验证真实 SSH。stdio 调用验证工具发现、本地查询、非法别名校验和关闭。 |
 
 将本地 1.5.1 更新到已配置的 `%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe`。安装文件与发布包 SHA-256 一致，从安装路径重新运行 SSH 自检及 `tools/list` 通过。原文件已备份，正在运行的旧 MCP 进程保留到客户端退出。验证用的 Linux 文件均来自隔离样例。
+
+### T-007
+
+2026-12-09 优化桌面端（独立 GUI 与 Notepad++ 查看器）SSH 搜索回传上限与二次搜索「全部」行为：单批搜索结果回传上限提升至约 10 MiB（不再受固定 1000 条限制，MCP 仍保持 `max_results` 与 1 MiB 约束）；结果区 `Ctrl+F` 二次搜索点击「全部」时，若仍有未回传的远程匹配，先按每批不超过约 10 MiB 连续回传全部剩余结果（支持取消与进度显示，且首批无命中时仍允许点击「全部」），再执行完整筛选并展示于右侧栏。 [SSH 规格](impl-spec/002-ssh-log.md) · [领域规则](DOMAIN.md#规则) · [AC-04](TEST_STYLE.md#ac-04-ssh-远程查看)
+
+验证环境为 Windows、.NET SDK `11.0.100-rc.1.26425.128`（目标 `net8.0` / `net8.0-windows`）、Python `3.14.3`。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` | 5 个项目通过，0 错误、0 警告。 |
+| `python -B scripts/test_ssh_agent.py` | 12 项通过，覆盖超过 1000 条短行单批回传、12 MiB 按 10 MiB 分批边界、16 KiB 单行截断、`maxReplyBytes` 校验及 MCP 1 MiB 上下文截断。 |
+| `dotnet LogRAM-cli/bin/Release/net8.0/LogRAM-cli.dll --ssh-self-test` | 通过，覆盖 30 万行按 10 MiB 分批、追加计数、取消重试及完整翻页。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --self-test` | 通过。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --ui-self-test` | 通过，覆盖约 22 MiB 三批滚动加载，以及二次搜索「全部」在首批 0 命中和横跨三批时自动回传全部 2300 条并完整展示。 |
+| `dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test` | 通过。 |
+| `LogRAM.exe --ssh-ui-self-test <输出目录>`（同步等待退出码 0） | 通过，覆盖 10 MiB 提示文案、约 22 MiB 三批滚动/滚轮加载，以及二次搜索「全部」在首批 0 命中和横跨三批时自动回传全部 2300 条并完整展示。 |
+| `python -B site/build.py` | 生成 22 个页面并通过站点构建校验。 |
+
+- 待验证项：真实远程 Linux OpenSSH 主机端到端联调与 Notepad++ 便携宿主集成回归本次未执行，可按 [复验指南](TEST_STYLE.md#界面与真实环境) 安排；本机发布与替换安装未在本次授权范围内，未执行。
