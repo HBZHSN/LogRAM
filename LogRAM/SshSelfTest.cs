@@ -36,7 +36,7 @@ internal static class SshSelfTest
             await File.WriteAllTextAsync(path, content, new UTF8Encoding(true));
             var listing = await session.RequestAsync("list", new { path = directory });
             Check(listing.GetProperty("entries").EnumerateArray().Any(entry => entry.GetProperty("name").GetString() == Path.GetFileName(path)), "remote file listing and Unicode paths");
-            using var remote = new SshLogDocument(new SshTarget(config, "test", path), session);
+            using var remote = new SshLogDocument(new SshTarget(config, "test", path, SshBackend.Python), session);
             await remote.OpenAsync(LogTextEncoding.Utf8, default);
             await remote.RefreshMemoryStatusAsync();
             Check(remote.MemoryStatus is { ProcessBytes: > 0, AvailableBytes: >= 0 } && remote.MemoryUsage > 0, "actual remote worker and available memory");
@@ -61,7 +61,7 @@ internal static class SshSelfTest
 
             var largePath = Path.Combine(directory, "large.log");
             await File.WriteAllTextAsync(largePath, string.Concat(Enumerable.Repeat("ERROR repeated\n", 300000)));
-            var large = new SshLogDocument(new SshTarget(config, "test", largePath), session);
+            var large = new SshLogDocument(new SshTarget(config, "test", largePath, SshBackend.Python), session);
             await large.OpenAsync(LogTextEncoding.Utf8, default);
             matches.Clear();
             summary = await large.SearchAsync("error", false, false, matches.AddRange, null, default);
@@ -102,7 +102,7 @@ internal static class SshSelfTest
 
             var partialPath = Path.Combine(directory, "partial.log");
             await File.WriteAllTextAsync(partialPath, "ERROR");
-            var partial = new SshLogDocument(new SshTarget(config, "test", partialPath), session);
+            var partial = new SshLogDocument(new SshTarget(config, "test", partialPath, SshBackend.Python), session);
             await partial.OpenAsync(LogTextEncoding.Utf8, default);
             await partial.SearchAsync("^ERROR$", true, true, _ => { }, null, default);
             await File.AppendAllTextAsync(partialPath, " changed");
@@ -136,7 +136,7 @@ internal static class SshSelfTest
                 var linuxNext = await live.LoadNextSearchPageAsync(default);
                 Check(linuxSummary.MatchCount > matches.Count && matches.Count > 1000 && linuxNext.Count > 1000 &&
                       linuxNext[0].LineNumber > matches[^1].LineNumber, "real SSH search continuation");
-                Console.WriteLine($"PASS: real OpenSSH connection, {target.Backend} worker cache, metadata, paging and continued search.");
+                Console.WriteLine($"PASS: real OpenSSH connection, {live.ActualBackend} worker cache{(live.FellBackToPython ? " (Native fallback)" : "")}, metadata, paging and continued search.");
             }
             Console.WriteLine("PASS: SSH config, worker bootstrap, listing, paging, search, live refresh, limits, cancellation, error recovery and local document regression.");
             return 0;

@@ -174,7 +174,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
             {
                 name = "logram",
                 title = "LogRAM MCP",
-                version = typeof(McpServer).Assembly.GetName().Version?.ToString(3) ?? "1.4.0",
+                version = typeof(McpServer).Assembly.GetName().Version?.ToString(3) ?? "1.6.0",
                 description = "Fast in-memory search and bounded reads for large local and SSH logs."
             },
             instructions = "search_log and read_log reuse cached local logs and SSH sessions. Use ssh://<host-alias>/<path> for a remote log. Prefer max_results <= 100 and narrow context. Call close_log when the log is no longer needed."
@@ -284,6 +284,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
         {
             path = resolvedPath,
             encoding = EncodingName(document.EncodingKind),
+            sshBackend = document is SshLogDocument sshDocument ? sshDocument.ActualBackend.ToString().ToLowerInvariant() : null,
             document.FileSize,
             document.LineCount,
             cacheHit,
@@ -307,6 +308,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
         {
             path = resolvedPath,
             encoding = EncodingName(document.EncodingKind),
+            sshBackend = document is SshLogDocument sshDocument ? sshDocument.ActualBackend.ToString().ToLowerInvariant() : null,
             document.FileSize,
             document.LineCount,
             cacheHit,
@@ -326,6 +328,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
             {
                 path = entry.Value is SshLogDocument ? entry.Key : entry.Value.FilePath,
                 encoding = EncodingName(entry.Value.EncodingKind),
+                sshBackend = entry.Value is SshLogDocument sshDocument ? sshDocument.ActualBackend.ToString().ToLowerInvariant() : null,
                 entry.Value.FileSize,
                 entry.Value.LineCount,
                 entry.Value.MemoryUsage
@@ -649,7 +652,9 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
             exclude = new[] { "retry" }, start_line = 2, end_line = 5, max_results = 1, before = 1, after = 1
         });
         var lines = search.GetProperty("lines");
-        if (search.GetProperty("path").GetString() != path || search.GetProperty("cacheHit").GetBoolean() ||
+        if (search.GetProperty("path").GetString() != path ||
+            search.GetProperty("sshBackend").GetString() is not ("native" or "python") ||
+            search.GetProperty("cacheHit").GetBoolean() ||
             search.GetProperty("matchCount").GetInt64() != 2 || search.GetProperty("returnedMatchCount").GetInt32() != 1 ||
             !search.GetProperty("truncated").GetBoolean() || lines.GetArrayLength() != 3 ||
             lines[0].GetProperty("lineNumber").GetInt64() != 1 || lines[0].GetProperty("isMatch").GetBoolean() ||

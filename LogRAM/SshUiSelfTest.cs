@@ -48,6 +48,9 @@ internal static class SshUiSelfTest
             Check(remote.MemoryStatus is { ProcessBytes: > 0, AvailableBytes: >= 0 }, "remote memory values are measured");
             var expectedMemory = Loc.S.MemoryActive((string)Call(window, "FormatBytes", remote.MemoryStatus!.AvailableBytes)!, (string)Call(window, "FormatBytes", remote.MemoryUsage)!);
             Check(Get<TextBlock>(window, "MemoryStatusTextBlock").Text == expectedMemory, "footer uses the selected remote host and worker rather than local memory");
+            // 本机 Python 工作进程冒充 Native 回退后的文档（请求 Native，实际 Python）。
+            Check(Get<TextBlock>(window, "SshBackendStatusTextBlock").Text == Loc.S.SshBackendStatus(SshBackend.Python, fellBack: true),
+                "footer shows the actual SSH backend with Native fallback noted");
             Get<TextBox>(window, "SearchTextBox").Text = "error";
             await (Task)Call(window, "StartSearchAsync")!;
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
@@ -70,10 +73,10 @@ internal static class SshUiSelfTest
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             var settingsPopup = Get<Popup>(window, "SettingsPopup");
             var backend = Get<ComboBox>(window, "SshBackendComboBox");
-            Check(backend.IsVisible && backend.Items.Count == 2 && backend.SelectedItem is SshBackend.Python,
-                "SSH settings expose Python and Native with Python selected by default");
-            backend.SelectedItem = SshBackend.Native;
-            Check(Get<AppSettings>(window, "_settings").SshBackend == SshBackend.Native, "SSH backend selection updates settings");
+            Check(backend.IsVisible && backend.Items.Count == 2 && backend.SelectedItem is SshBackend.Native,
+                "SSH settings expose Native and Python with Native selected by default");
+            backend.SelectedItem = SshBackend.Python;
+            Check(Get<AppSettings>(window, "_settings").SshBackend == SshBackend.Python, "SSH backend selection updates settings");
             SnapshotElement((FrameworkElement)settingsPopup.Child, Path.Combine(outputPath, "ssh-settings.png"));
             settingsPopup.IsOpen = false;
 

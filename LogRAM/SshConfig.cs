@@ -9,9 +9,10 @@ namespace LogRAM;
 internal static class SshConfig
 {
     internal static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "config");
+    // 未设置或无法识别时默认 Native；仅明确设置为 python 时直接使用 Python（不再尝试 Native）。
     internal static SshBackend BackendFromEnvironment =>
-        string.Equals(Environment.GetEnvironmentVariable("LOGRAM_SSH_BACKEND"), "native", StringComparison.OrdinalIgnoreCase)
-            ? SshBackend.Native : SshBackend.Python;
+        string.Equals(Environment.GetEnvironmentVariable("LOGRAM_SSH_BACKEND"), "python", StringComparison.OrdinalIgnoreCase)
+            ? SshBackend.Python : SshBackend.Native;
 
     internal static IReadOnlyList<string> ReadHosts(string configPath)
     {

@@ -5,7 +5,7 @@ namespace LogRAM.Npp;
 internal sealed class ViewerSettings
 {
     public string Language { get; set; } = "zh";
-    public SshBackend SshBackend { get; set; }
+    public SshBackend SshBackend { get; set; } = SshBackend.Native;
     public List<string> RecentFiles { get; set; } = new();
     public List<string> SearchHistory { get; set; } = new();
     internal static ViewerSettings Load(string path)
@@ -18,7 +18,7 @@ internal sealed class ViewerSettings
             settings.RecentFiles.RemoveAll(string.IsNullOrWhiteSpace);
             settings.SearchHistory.RemoveAll(string.IsNullOrWhiteSpace);
             settings.Language = settings.Language == "en" ? "en" : "zh";
-            if (settings.SshBackend != SshBackend.Native) settings.SshBackend = SshBackend.Python;
+            if (settings.SshBackend is not (SshBackend.Python or SshBackend.Native)) settings.SshBackend = SshBackend.Native;
             return settings;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return new(); }

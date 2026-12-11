@@ -28,8 +28,14 @@ public sealed class LocalizedStrings
     public string SshBrowse => T("连接 / 浏览", "Connect / Browse");
     public string SshParent => T("上级目录", "Parent directory");
     public string SshHint => T(
-        "需要远程 Linux 安装 Python 3，以及 SSH 密钥或 ssh-agent 登录。首次连接请先在终端运行 ssh 主机名，核对主机指纹。向下滚动搜索结果会加载下一批，每批最多约 10 MiB，单行最多 16 KiB；二次搜索点击「全部」会先回传全部结果后再筛选。",
-        "Requires Python 3 on Linux and SSH key or ssh-agent authentication. First run ssh HOST in a terminal to verify its host key. Scroll down to load more matches, up to about 10 MiB per batch (16 KiB per line); clicking All in Find in results loads all remaining matches before filtering.");
+        "默认使用 Native 工作进程，失败时自动回退 Python；选择 Python 方案需要远程 Linux 安装 Python 3.7+。需要 SSH 密钥或 ssh-agent 登录，首次连接请先在终端运行 ssh 主机名，核对主机指纹。向下滚动搜索结果会加载下一批，每批最多约 10 MiB，单行最多 16 KiB；二次搜索点击「全部」会先回传全部结果后再筛选。",
+        "Native is used by default and falls back to Python automatically on failure; the Python backend requires Python 3.7+ on Linux. SSH key or ssh-agent authentication is required. First run ssh HOST in a terminal to verify its host key. Scroll down to load more matches, up to about 10 MiB per batch (16 KiB per line); clicking All in Find in results loads all remaining matches before filtering.");
+    public string SshBackendStatus(SshBackend backend, bool fellBack) => _en
+        ? (fellBack ? $"SSH: {backend} (Native fallback)" : $"SSH: {backend}")
+        : (fellBack ? $"SSH：{backend}（Native 回退）" : $"SSH：{backend}");
+    public string SshBackendTip => T(
+        "当前 SSH 文档实际使用的工作进程方案。Native 不可用时自动回退到 Python；在设置中选择 Python 可直接使用 Python。",
+        "The SSH worker backend actually used by this document. Falls back to Python automatically when Native is unavailable; select Python in Settings to use Python directly.");
     public string SshDirectoryLimited => T("仅显示前 1000 项；可直接输入完整路径。", "Showing up to 1,000 entries; enter a full path to access other files.");
     public string SshExportTip => T("导出已加载的搜索结果", "Export loaded search results");
     public string SshLoadingResults => T("正在加载更多搜索结果…", "Loading more search results…");

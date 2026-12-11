@@ -916,12 +916,23 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="FilePathTextBlock"
-                           Grid.Column="0"
-                           HorizontalAlignment="Left"
-                           Foreground="{DynamicResource MutedTextBrush}"
-                           TextTrimming="CharacterEllipsis"
-                           VerticalAlignment="Center" />
+                <Grid Grid.Column="0" Margin="0,0,10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="FilePathTextBlock"
+                               Grid.Column="0"
+                               HorizontalAlignment="Left"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="SshBackendStatusTextBlock"
+                               Grid.Column="1"
+                               Margin="14,0,0,0"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               VerticalAlignment="Center" />
+                </Grid>
 
                 <TextBlock x:Name="MemoryStatusTextBlock"
                            Grid.Column="1"

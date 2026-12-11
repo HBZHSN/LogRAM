@@ -19,7 +19,7 @@ public sealed class AppSettings
 
     public int InactiveMemoryReleaseMinutes { get; set; } = 5;
 
-    public SshBackend SshBackend { get; set; }
+    public SshBackend SshBackend { get; set; } = SshBackend.Native;
 
     public List<string> FileAssociations { get; set; } = new() { ".log" };
 
@@ -84,7 +84,7 @@ public sealed class AppSettings
         Language = string.Equals(Language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh";
 
         InactiveMemoryReleaseMinutes = NormalizeInactiveMemoryReleaseMinutes(InactiveMemoryReleaseMinutes);
-        if (SshBackend != SshBackend.Native) SshBackend = SshBackend.Python;
+        if (SshBackend is not (SshBackend.Python or SshBackend.Native)) SshBackend = SshBackend.Native;
 
         FileAssociations ??= new();
         FileAssociations = FileAssociations

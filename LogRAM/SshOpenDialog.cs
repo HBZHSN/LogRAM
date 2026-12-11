@@ -31,7 +31,7 @@ internal sealed class SshOpenDialog : Window
 
     internal SshLogDocument? Document { get; private set; }
 
-    internal SshOpenDialog(Window owner, SshBackend backend = SshBackend.Python)
+    internal SshOpenDialog(Window owner, SshBackend backend = SshBackend.Native)
     {
         _backend = backend;
         Owner = owner;

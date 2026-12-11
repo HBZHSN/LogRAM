@@ -25,7 +25,7 @@ internal sealed class SshOpenForm : Form
     internal SshLogDocument? Document { get; private set; }
     internal SshBackend Backend => (SshBackend)_backend.SelectedItem!;
 
-    internal SshOpenForm(IntPtr hostParent, bool dark, SshBackend backend = SshBackend.Python)
+    internal SshOpenForm(IntPtr hostParent, bool dark, SshBackend backend = SshBackend.Native)
     {
         Text = Loc.S.SshOpen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -61,7 +61,7 @@ internal sealed class SshOpenForm : Form
         hostRow.Controls.Add(_hosts, 1, 0);
         hostRow.Controls.Add(new Label { Text = Loc.S.SshBackendLabel, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(10, 0, 4, 0) }, 2, 0);
         _backend.AccessibleName = Loc.S.SshBackendLabel;
-        _backend.Items.AddRange(Enum.GetValues<SshBackend>().Cast<object>().ToArray());
+        _backend.Items.AddRange(new object[] { SshBackend.Native, SshBackend.Python });
         _backend.SelectedItem = backend;
         hostRow.Controls.Add(_backend, 3, 0);
 

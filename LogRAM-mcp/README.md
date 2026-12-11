@@ -27,7 +27,7 @@ Run the MCP server on the machine where your MCP client is configured. Set `path
 }
 ```
 
-Use the host alias and authentication from your local OpenSSH config (`~/.ssh/config`). The alias can contain letters, digits, dots, underscores, and hyphens. The remote account needs read access to the log and write access to `~/.cache/logram-ssh/`. MCP defaults to the Python 3.7+ worker. Set `LOGRAM_SSH_BACKEND=native` in the MCP process environment to select the bundled Linux Native worker. The SSH session checks the cached executable's SHA-256 before uploading it. The log and line index stay on the Linux host. [SSH backend requirements](../README.md#ssh-remote-log-viewer)
+Use the host alias and authentication from your local OpenSSH config (`~/.ssh/config`). The alias can contain letters, digits, dots, underscores, and hyphens. The remote account needs read access to the log and write access to `~/.cache/logram-ssh/`. MCP defaults to the bundled Linux Native worker and falls back to the Python 3.7+ worker automatically if Native is unavailable. Set `LOGRAM_SSH_BACKEND=python` in the MCP process environment to use the Python worker directly. SSH responses include an `sshBackend` field (`"native"` or `"python"`) naming the worker actually used. The SSH session checks the cached executable's SHA-256 before uploading it. The log and line index stay on the Linux host. [SSH backend requirements](../README.md#ssh-remote-log-viewer)
 
 Follow up with `read_log` using the same URI. SSH replies are limited to about 1 MiB each, with up to 16 KiB of text per line. `search_log` still reports the full `matchCount` for the requested line range and sets `truncated` if it omits matches or context. Continue a limited read by setting `start_line` to the last returned line number plus one. Use `refresh: true` to index appended content and `close_log` to release the SSH session.
 
@@ -42,7 +42,7 @@ Requires the [.NET 8+ Runtime / SDK](https://dotnet.microsoft.com/download/dotne
   "mcpServers": {
     "logram": {
       "command": "dnx",
-      "args": ["LogRAM.Mcp@1.5.0", "--yes"]
+      "args": ["LogRAM.Mcp@1.6.0", "--yes"]
     }
   }
 }
@@ -89,7 +89,7 @@ Each opened local log stays in RAM alongside its 8-byte-per-line index (~1.15–
 dotnet pack LogRAM-mcp/LogRAM-mcp.csproj -c Release -o artifacts/nuget
 
 # 2. Push to NuGet.org
-dotnet nuget push artifacts/nuget/LogRAM.Mcp.1.5.0.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
+dotnet nuget push artifacts/nuget/LogRAM.Mcp.1.6.0.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
 
 # 3. Publish to Official MCP Registry (requires mcp-publisher authenticated with GitHub)
 Push-Location LogRAM-mcp/.mcp

@@ -272,7 +272,7 @@ internal static class SelfTest
                     $"PAGE {index:D4}{(index is 10 or 1500 or 2299 ? " ALPHA" : "")}{(index == 2299 ? " TAIL_ONLY" : "")} {sshPadding}\n")));
             CreateFile(directory, "sample-extra.log", "INFO two\n");
             using var remoteWorker = PumpResult(StartSshWorkerAsync());
-            var remoteDoc = new SshLogDocument(new SshTarget(SshConfig.DefaultPath, "linux-prod", sshSample), remoteWorker);
+            var remoteDoc = new SshLogDocument(new SshTarget(SshConfig.DefaultPath, "linux-prod", sshSample, SshBackend.Python), remoteWorker);
             Pump(remoteDoc.OpenAsync(LogTextEncoding.Utf8, default));
             _ = viewer.Handle;
             Pump(viewer.OpenRemoteDocumentAsync(remoteDoc));
@@ -318,17 +318,17 @@ internal static class SelfTest
                 "NPP All fetches all remote batches and collects matches from every batch");
             viewer.CloseResultFindBar();
             Call(viewer, "DocumentStatus");
-            Check(Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("linux-prod"), "status bar shows remote host and memory");
+            Check(Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("linux-prod") &&
+                  Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("Python"), "status bar shows remote host, actual SSH backend and memory");
 
             using (var sshDialog = new SshOpenForm(parent.Handle, dark: true) { StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false })
             {
                 sshDialog.Show();
                 var backend = Field<ComboBox>(sshDialog, "_backend");
-                Check(backend.Visible && backend.Items.Count == 2 && sshDialog.Backend == SshBackend.Python,
-                    "NPP SSH settings default to Python");
-                backend.SelectedItem = SshBackend.Native;
-                Check(sshDialog.Backend == SshBackend.Native, "NPP SSH dialog selects Native");
+                Check(backend.Visible && backend.Items.Count == 2 && sshDialog.Backend == SshBackend.Native,
+                    "NPP SSH settings default to Native");
                 backend.SelectedItem = SshBackend.Python;
+                Check(sshDialog.Backend == SshBackend.Python, "NPP SSH dialog selects Python");
                 using var browser = PumpResult(StartSshWorkerAsync());
                 typeof(SshOpenForm).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(sshDialog, browser);
                 Field<ComboBox>(sshDialog, "_hosts").Text = "linux-prod";

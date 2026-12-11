@@ -14,7 +14,7 @@ namespace LogRAM;
 
 public enum SshBackend { Python, Native }
 
-internal sealed record SshTarget(string ConfigPath, string Host, string Path, SshBackend Backend = SshBackend.Python)
+internal sealed record SshTarget(string ConfigPath, string Host, string Path, SshBackend Backend = SshBackend.Native)
 {
     public string DisplayPath => $"ssh://{Host}{(Path.StartsWith('/') ? "" : "/")}{Path}";
 
@@ -59,6 +59,10 @@ internal sealed class SshSession : IDisposable
     private long _nextId;
     private long _activeId;
     private int _disposed;
+    private SshBackend _backend = SshBackend.Python;
+
+    /// <summary>工作进程方案：Native 连接失败并回退成功时为 Python。</summary>
+    internal SshBackend Backend => _backend;
 
     internal bool IsConnected
     {
@@ -102,23 +106,47 @@ internal sealed class SshSession : IDisposable
         _process.BeginErrorReadLine();
     }
 
-    internal static Task<SshSession> ConnectAsync(string configPath, string host, CancellationToken token,
-        SshBackend backend = SshBackend.Python)
+    internal static async Task<SshSession> ConnectAsync(string configPath, string host, CancellationToken token,
+        SshBackend backend = SshBackend.Native)
     {
         if (string.IsNullOrWhiteSpace(host) || host.StartsWith('-') || host.IndexOfAny([' ', '\t', '\r', '\n', '\0']) >= 0)
             throw new ArgumentException(Loc.S.SshInvalidHost);
-        var startInfo = new ProcessStartInfo(OperatingSystem.IsWindows() ? "ssh.exe" : "ssh");
-        foreach (var argument in new[] { "-T", "-F", System.IO.Path.GetFullPath(configPath),
-                     "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
-                     "-o", "ServerAliveCountMax=2", "--", host,
-                     DeploymentCommand.Value + (backend == SshBackend.Native ? "native" : "python") })
-            startInfo.ArgumentList.Add(argument);
-        return StartAsync(startInfo, token, backend);
+        if (backend == SshBackend.Python)
+            return await ConnectOnceAsync(configPath, host, token, backend).ConfigureAwait(false);
+        try
+        {
+            return await ConnectOnceAsync(configPath, host, token, backend).ConfigureAwait(false);
+        }
+        catch (Exception) when (token.IsCancellationRequested) { throw; }
+        catch (Exception nativeError)
+        {
+            // Native 不可用（架构/glibc/缓存/启动失败等）时自动回退 Python；下次连接仍先试 Native。
+            try
+            {
+                return await ConnectOnceAsync(configPath, host, token, SshBackend.Python).ConfigureAwait(false);
+            }
+            catch (Exception) when (token.IsCancellationRequested) { throw; }
+            catch (Exception pythonError)
+            {
+                throw new IOException(Loc.S.SshConnectionFailed($"{nativeError.Message}\n{pythonError.Message}"), pythonError);
+            }
+        }
+
+        static Task<SshSession> ConnectOnceAsync(string configPath, string host, CancellationToken token, SshBackend backend)
+        {
+            var startInfo = new ProcessStartInfo(OperatingSystem.IsWindows() ? "ssh.exe" : "ssh");
+            foreach (var argument in new[] { "-T", "-F", System.IO.Path.GetFullPath(configPath),
+                         "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
+                         "-o", "ServerAliveCountMax=2", "--", host,
+                         DeploymentCommand.Value + (backend == SshBackend.Native ? "native" : "python") })
+                startInfo.ArgumentList.Add(argument);
+            return StartAsync(startInfo, token, backend);
+        }
     }
 
     internal static async Task<SshSession> StartAsync(ProcessStartInfo startInfo, CancellationToken token, SshBackend? deployment = null)
     {
-        var session = new SshSession(startInfo);
+        var session = new SshSession(startInfo) { _backend = deployment ?? SshBackend.Python };
         try
         {
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(token, session._closed.Token);

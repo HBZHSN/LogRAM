@@ -13,6 +13,11 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
     internal const int MaxSearchReplyBytes = 10 * 1024 * 1024;
     internal const int MaxMcpReplyBytes = 1024 * 1024;
     internal SshTarget Target { get; private set; } = target;
+    /// <summary>Target 中请求的方案；实际运行的方案见 <see cref="ActualBackend"/>。</summary>
+    internal SshBackend RequestedBackend => Target.Backend;
+    /// <summary>当前会话实际使用的工作进程方案（Native 失败回退后为 Python）。</summary>
+    internal SshBackend ActualBackend => session.Backend;
+    internal bool FellBackToPython => RequestedBackend == SshBackend.Native && ActualBackend == SshBackend.Python;
     public string FilePath => Target.DisplayPath;
     public long FileSize { get; private set; }
     public long LineCount { get; private set; }
@@ -31,12 +36,27 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
 
     internal static async Task<SshLogDocument> OpenAsync(SshTarget target, LogTextEncoding encoding, CancellationToken token = default)
     {
+        // 连接层已处理 Native 启动失败时的 Python 回退；这里再处理 Native 已连接但打开失败的情况。
+        // 回退文档仍保留原 Target（请求 Native），实际方案由会话的 ActualBackend 反映，重连时仍先试 Native。
         var session = await SshSession.ConnectAsync(target.ConfigPath, target.Host, token, target.Backend).ConfigureAwait(false);
         var document = new SshLogDocument(target, session);
         try
         {
             await document.OpenAsync(encoding, token).ConfigureAwait(false);
             return document;
+        }
+        catch (Exception) when (token.IsCancellationRequested) { document.Dispose(); throw; }
+        catch (Exception) when (target.Backend == SshBackend.Native && session.Backend == SshBackend.Native)
+        {
+            document.Dispose();
+            var fallbackSession = await SshSession.ConnectAsync(target.ConfigPath, target.Host, token, SshBackend.Python).ConfigureAwait(false);
+            var fallback = new SshLogDocument(target, fallbackSession);
+            try
+            {
+                await fallback.OpenAsync(encoding, token).ConfigureAwait(false);
+                return fallback;
+            }
+            catch { fallback.Dispose(); throw; }
         }
         catch { document.Dispose(); throw; }
     }

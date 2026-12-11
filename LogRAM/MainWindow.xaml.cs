@@ -1115,6 +1115,8 @@ public sealed partial class MainWindow : Window
             if (!_isOpening && !_isSearching)
             {
                 FilePathTextBlock.Text = Loc.S.NoFileOpen;
+                SshBackendStatusTextBlock.Text = string.Empty;
+                SshBackendStatusTextBlock.ToolTip = null;
                 SearchStatusTextBlock.Text = Loc.S.Ready;
             }
         }
@@ -1161,7 +1163,7 @@ public sealed partial class MainWindow : Window
 
         FontSizeComboBox.ItemsSource = sizes;
         UpdateInactiveMemoryReleaseOptions();
-        SshBackendComboBox.ItemsSource = Enum.GetValues<SshBackend>();
+        SshBackendComboBox.ItemsSource = new[] { SshBackend.Native, SshBackend.Python };
 
         UpdateVersionText();
 
@@ -2846,6 +2848,8 @@ public sealed partial class MainWindow : Window
     {
         Title = "LogRAM";
         FilePathTextBlock.Text = Loc.S.NoFileOpen;
+        SshBackendStatusTextBlock.Text = string.Empty;
+        SshBackendStatusTextBlock.ToolTip = null;
         FileSizeTextBlock.Text = string.Empty;
         EncodingStatusTextBlock.Text = string.Empty;
         SearchStatusTextBlock.Text = Loc.S.Ready;
@@ -2865,6 +2869,16 @@ public sealed partial class MainWindow : Window
 
         FilePathTextBlock.Text = _document.FilePath;
         Title = Path.GetFileName(_document.FilePath);
+        if (_document is SshLogDocument remote)
+        {
+            SshBackendStatusTextBlock.Text = Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython);
+            SshBackendStatusTextBlock.ToolTip = Loc.S.SshBackendTip;
+        }
+        else
+        {
+            SshBackendStatusTextBlock.Text = string.Empty;
+            SshBackendStatusTextBlock.ToolTip = null;
+        }
         FileSizeTextBlock.Text = Loc.S.DocStatus(FormatBytes(_document.FileSize), _document.LineCount, _currentLineNumber);
         EncodingStatusTextBlock.Text = FormatEncoding(_document.EncodingKind);
         UpdateMemoryStatus();
