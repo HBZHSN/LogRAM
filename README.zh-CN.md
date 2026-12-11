@@ -20,7 +20,7 @@
 
 **LogRAM**（`HBZHSN/LogRAM`）将本地日志完整加载到内存，通过字节级 SIMD 指令、多核并行扫描与虚拟化渲染处理普通文本编辑器难以打开的数 GB 日志。它提供 **四种使用入口并共用同一套搜索引擎**：**Notepad++ 插件**（已收录至官方 Plugins Admin 列表）、**免安装独立 GUI**、**CLI 命令行工具** 以及 **面向 AI Agent 的内存缓存 stdio MCP 服务**。
 
-最新发布：[LogRAM 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · [Notepad++ 插件 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) · Notepad++ 官方插件列表：[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 与 [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301)（均已合并）。
+最新发布：[LogRAM 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · [Notepad++ 插件 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · Notepad++ 官方插件列表：[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 与 [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301)（均已合并）。
 
 | 使用方式 | 适合的场景 | 快速入口 |
 | --- | --- | --- |
@@ -128,9 +128,9 @@ LogRAM 已正式收录至 **Notepad++ 官方插件列表**（[PR #1220](https://
 
 | 文件 | 下载 | 安装方式 |
 | --- | --- | --- |
-| `LogRAM.Npp-1.6.3-x64.zip` | [x64 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x64.zip) | 手动安装，数 GB 日志强烈建议选择 x64 |
-| `LogRAM.Npp-1.6.3-x86.zip` | [x86 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x86.zip) | 用于 32 位 NPP |
-| `*-plugin-admin.zip` | [发行页](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) | Plugins Admin 专用结构；手动使用时请解压到 `plugins/LogRAM.Npp/` |
+| `LogRAM.Npp-1.6.3-x64.zip` | [x64 下载](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM.Npp-1.6.3-x64.zip) | 手动安装，数 GB 日志强烈建议选择 x64 |
+| `LogRAM.Npp-1.6.3-x86.zip` | [x86 下载](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM.Npp-1.6.3-x86.zip) | 用于 32 位 NPP |
+| `*-plugin-admin.zip` | [发行页](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) | Plugins Admin 专用结构；手动使用时请解压到 `plugins/LogRAM.Npp/` |
 
 ### 2. 独立 GUI、CLI 与 MCP 服务（1.6.3）
 

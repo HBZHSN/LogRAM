@@ -20,7 +20,7 @@ English | [简体中文](README.zh-CN.md)
 
 **LogRAM** (`HBZHSN/LogRAM`) loads log files into RAM and searches them with byte-level SIMD instructions, multi-core parallelism, and virtualized rendering. Built for multi-gigabyte logs that freeze ordinary text editors, it ships **four entry points sharing one search engine**: a **Notepad++ plugin** (listed in the official Plugins Admin list), a **standalone portable Windows GUI**, a **scriptable CLI**, and a **caching stdio MCP server** for AI coding agents.
 
-Latest releases: [LogRAM 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · [Notepad++ plugin 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) · Official Notepad++ plugin list: [PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) & [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) (merged).
+Latest releases: [LogRAM 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · [Notepad++ plugin 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · Official Notepad++ plugin list: [PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) & [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) (merged).
 
 | Mode | Best for | Start here |
 | --- | --- | --- |
@@ -129,9 +129,9 @@ LogRAM is listed in the **official Notepad++ plugin list** ([PR #1220](https://g
 
 | File | Download | Notes |
 | --- | --- | --- |
-| `LogRAM.Npp-1.6.3-x64.zip` | [Download x64](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x64.zip) | Manual install; recommended for multi-GB logs |
-| `LogRAM.Npp-1.6.3-x86.zip` | [Download x86](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x86.zip) | For 32-bit Notepad++ |
-| `*-plugin-admin.zip` | [Release page](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) | Plugins Admin layout; if extracting manually, extract into `plugins/LogRAM.Npp/` |
+| `LogRAM.Npp-1.6.3-x64.zip` | [Download x64](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM.Npp-1.6.3-x64.zip) | Manual install; recommended for multi-GB logs |
+| `LogRAM.Npp-1.6.3-x86.zip` | [Download x86](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM.Npp-1.6.3-x86.zip) | For 32-bit Notepad++ |
+| `*-plugin-admin.zip` | [Release page](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) | Plugins Admin layout; if extracting manually, extract into `plugins/LogRAM.Npp/` |
 
 ### 2. Standalone GUI, CLI, and MCP Server (1.6.3)
 

@@ -172,7 +172,7 @@ def build_en_pages(ctx: dict) -> list[dict]:
   <h1>Open Multi-GB Log Files Inside Notepad++ Without Freezing</h1>
   <p class="lead"><strong>LogRAM for Notepad++</strong> intercepts <code>.log</code> / <code>.LOG</code> loading before Notepad++ fills its editor buffer. Notepad++ keeps your tabs, recent files, encoding menu, and theme, while LogRAM's background worker searches gigabytes in milliseconds.</p>
   <div class="cta-row">
-    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">Download Plugin v{v} (x64 / x86)</a>
+    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">Download Plugin v{v} (x64 / x86)</a>
     <a class="btn btn-secondary" href="{href('/compare/notepad-plus-plus/')}">Compare vs Built-in Notepad++</a>
   </div>
 </section>
@@ -185,7 +185,7 @@ def build_en_pages(ctx: dict) -> list[dict]:
     <li>Search for <strong><code>LogRAM</code></strong>, check the box, and click <strong>Install</strong>.</li>
     <li>Open any <code>.log</code> or <code>.LOG</code> file normally — LogRAM automatically replaces the edit viewport with its two-pane source/results workspace.</li>
   </ol>
-  <p>Both <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a> (initial listing) and <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a> (v{v} update) are merged in the official <code>nppPluginList</code>. If your current Notepad++ build has not yet synced to {v}, download the self-contained ZIP from <a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">Releases</a> (includes .NET 8 runtime).</p>
+  <p>Both <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a> (initial listing) and <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a> (v{v} update) are merged in the official <code>nppPluginList</code>. If your current Notepad++ build has not yet synced to {v}, download the self-contained ZIP from <a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">Releases</a> (includes .NET 8 runtime).</p>
   <div class="shot-grid">
     <figure><img src="{asset('images/npp-light.png')}" alt="LogRAM Notepad++ plugin light mode" /><figcaption>Notepad++ plugin (light mode): two-pane workspace and grouped toolbar.</figcaption></figure>
     <figure><img src="{asset('images/npp-dark.png')}" alt="LogRAM Notepad++ plugin dark mode" /><figcaption>Notepad++ plugin (dark mode): follows Notepad++ theme and language automatically.</figcaption></figure>
@@ -551,9 +551,9 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
   <div class="table-wrap"><table>
     <thead><tr><th>Archive</th><th>Download</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td>Manual x64 (Recommended)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/npp-{v}/LogRAM.Npp-{v}-x64.zip">LogRAM.Npp-{v}-x64.zip</a></td><td>Includes .NET 8 runtime; extract into <code>Notepad++/plugins/</code></td></tr>
-      <tr><td>Manual x86 (32-bit NPP)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/npp-{v}/LogRAM.Npp-{v}-x86.zip">LogRAM.Npp-{v}-x86.zip</a></td><td>Includes .NET 8 runtime</td></tr>
-      <tr><td>All Plugin Assets &amp; Release Notes</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">GitHub Release npp-{v}</a></td><td>Includes <code>*-plugin-admin.zip</code></td></tr>
+      <tr><td>Manual x64 (Recommended)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x64.zip">LogRAM.Npp-{v}-x64.zip</a></td><td>Includes .NET 8 runtime; extract into <code>Notepad++/plugins/</code></td></tr>
+      <tr><td>Manual x86 (32-bit NPP)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x86.zip">LogRAM.Npp-{v}-x86.zip</a></td><td>Includes .NET 8 runtime</td></tr>
+      <tr><td>All Plugin Assets &amp; Release Notes</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">GitHub Release npp-{v}</a></td><td>Includes <code>*-plugin-admin.zip</code></td></tr>
     </tbody>
   </table></div>
 </section>

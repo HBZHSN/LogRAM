@@ -142,7 +142,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
   <h1>在 Notepad++ 中无卡顿打开数 GB 日志文件</h1>
   <p class="lead"><strong>LogRAM Notepad++ 插件</strong>在宿主加载阶段自动分流 <code>.log</code> / <code>.LOG</code> 正文：继续使用 NPP 的标签、最近文件、编码菜单与深浅主题，把数 GB 索引与检索交给独立后台进程。</p>
   <div class="cta-row">
-    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">下载插件 v{v}（x64 / x86）</a>
+    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">下载插件 v{v}（x64 / x86）</a>
     <a class="btn btn-secondary" href="{href('/zh/compare/notepad-plus-plus/')}">对比原生 Notepad++</a>
   </div>
 </section>
@@ -155,7 +155,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
     <li>搜索 <strong><code>LogRAM</code></strong>，勾选并点击 <strong>安装（Install）</strong>。</li>
     <li>之后像往常一样打开任意 <code>.log</code> / <code>.LOG</code> 文件，工作区会自动切换为 LogRAM 上下双栏视图。</li>
   </ol>
-  <p>官方列表仓库 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a>（初始收录）与 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a>（同步 {v}）均已合并。若当前本机 NPP 自带的插件列表尚未同步 {v}，可直接从 <a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">Releases</a> 下载免装 .NET 的自包含手动包。</p>
+  <p>官方列表仓库 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a>（初始收录）与 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a>（同步 {v}）均已合并。若当前本机 NPP 自带的插件列表尚未同步 {v}，可直接从 <a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">Releases</a> 下载免装 .NET 的自包含手动包。</p>
   <div class="shot-grid">
     <figure><img src="{asset('images/npp-light.png')}" alt="LogRAM Notepad++ 插件浅色中文界面" /><figcaption>Notepad++ 插件（浅色中文界面）：上下双栏与五组工具栏。</figcaption></figure>
     <figure><img src="{asset('images/npp-dark.png')}" alt="LogRAM Notepad++ 插件深色界面" /><figcaption>Notepad++ 插件（深色界面）：自动跟随 NPP 主题与语言。</figcaption></figure>
@@ -521,9 +521,9 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
   <div class="table-wrap"><table>
     <thead><tr><th>压缩包</th><th>下载链接</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>手动包 x64（推荐）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/npp-{v}/LogRAM.Npp-{v}-x64.zip">LogRAM.Npp-{v}-x64.zip</a></td><td>含 .NET 8 运行时，解压 <code>LogRAM.Npp</code> 至 <code>plugins/</code></td></tr>
-      <tr><td>手动包 x86（32 位 NPP）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/npp-{v}/LogRAM.Npp-{v}-x86.zip">LogRAM.Npp-{v}-x86.zip</a></td><td>含 .NET 8 运行时</td></tr>
-      <tr><td>全部插件包与更新日志</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">GitHub Release npp-{v}</a></td><td>包含 <code>*-plugin-admin.zip</code></td></tr>
+      <tr><td>手动包 x64（推荐）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x64.zip">LogRAM.Npp-{v}-x64.zip</a></td><td>含 .NET 8 运行时，解压 <code>LogRAM.Npp</code> 至 <code>plugins/</code></td></tr>
+      <tr><td>手动包 x86（32 位 NPP）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x86.zip">LogRAM.Npp-{v}-x86.zip</a></td><td>含 .NET 8 运行时</td></tr>
+      <tr><td>全部插件包与更新日志</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">GitHub Release npp-{v}</a></td><td>包含 <code>*-plugin-admin.zip</code></td></tr>
     </tbody>
   </table></div>
 </section>
