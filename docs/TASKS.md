@@ -355,3 +355,18 @@
 | `.\scripts\update-local.ps1 -SkipVersionUpdate` | 1.6.2 发布并安装完成，安装后自检全部通过；旧安装备份为同目录 `*-1.6.2-20261211-143341.exe.bak`。 |
 
 待验证项：真实远程 Linux OpenSSH 主机复测需重启本机 GUI 后重新连接（客户端按哈希上传新二进制，底部应显示 `SSH：Native · 远端 v1.6.2`）；Notepad++ 便携宿主集成回归本次未执行。
+
+### T-017
+
+2026-12-11 AI Agent 配对性能实测与文档同步：先以 Muse Ember 1.1 Free（max）与 DeepSeek V4.1 Flash（max）各跑 MCP / 基线四组六题全量考卷（同一约 1.43 GB / 9,779,455 行真实日志），建立计数锚点并向用户报告实测值；再把 LogRAM MCP 以 `opencode mcp add logram --global` 注册到本机 OpenCode，并以 Darwin 180B（`local/darwin-180b#xhigh`，本机 vLLM）跑配对实验：原定 30 轮、每轮同一套紧凑四题由 MCP 组（仅 LogRAM）与基线组（禁用 LogRAM、shell `rg` + 小范围读行）并发作答、轮间串行，按预定早停规则在第 10 轮判定停测。统计由本机 OpenCode 会话数据库只读复算（token 列、工具 `ran → completed` 并集、assistant 步数），不采用子代理自报；总墙钟不作指标（本地模型速度不稳定）。结果：工具时长 MCP 每轮中位数 5.02 秒对基线 58.01 秒（10/10 轮 MCP 更快，配对中位比值 12.7×）；累计新鲜 tokens 4,330,273 对 5,647,079（−23.3%）；费用（输入 ¥0.80/M、输出及推理 ¥2.70/M、缓存 ¥0.10/M；本地接口上报 cache_read 为 0）¥3.76 对 ¥4.98（−24.5%）；步数 135 对 153。tokens/费用逐轮 7/10 占优、前后半中位比翻转；第 6 轮基线 347.4 秒为一条误用 `rg` 输出约 251 MB 被截断的离群值，不改变方向。同步 [RESULTS.md §4](../benchmarks/RESULTS.md)、[benchmarks/README.md](../benchmarks/README.md)、双语 README 性能章节与 site 双语 benchmarks 页，原始逐会话数据存 [agent-benchmark-2026-12-11.json](../benchmarks/agent-benchmark-2026-12-11.json)；未改版本号与发行下载指针（仍为已发布版本指针，正式发布时再更新）。
+
+验证环境为 Windows 11、本机 OpenCode 与本机 vLLM（Darwin 180B）；四组锚点核验另经 OpenRouter 的 Muse Ember 1.1 Free 与 DeepSeek V4.1 Flash（均 max）。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `opencode mcp add logram --global -- "<本机安装路径>\LogRAM-mcp.exe"` | 注册成功；本会话工具目录即时出现 `logram` 的 `search_log` / `read_log` / `list_open_logs` / `close_log`，实测搜索、缓存列表与关闭均正常。 |
+| 10 轮配对子代理（`local/darwin-180b#xhigh`，每轮 MCP/基线并发、轮间串行，共 20 会话） | 全部正常结束（`succeeded`），无报错步；仅第 1 轮 MCP 组 1 次 3 ms 级 execute 空错误。注册表存于本机临时目录 `logram_bench_30/results.jsonl`。 |
+| 只读统计脚本复算会话数据库（token / 工具时长并集 / 步数）→ `benchmarks/agent-benchmark-2026-12-11.json` | 20 会话逐项复算完成；逐轮配对、胜出轮数与前后半中位比按脚本输出写入 RESULTS §4；JSON 合法性校验通过。 |
+| `python -B site/build.py` | 双语站点生成通过；新增 Agent 配对章节出现在 benchmarks 页（构建输出已核对）。 |
+
+待验证项：tokens/费用逐轮波动较大（7/10 且前后半翻转），如需更稳的结论可续跑第 11–30 轮（协议与统计方法已存于临时目录，入仓数据可作前 10 轮基线）；冷页缓存/冷盘条件下未测（本次为热 OS 页缓存，MCP 每轮 `close_log` 后重载约 1.5 GB 的时间已含在工具时长内）；官网 Pages 待推送后由工作流按最新 Release 重新生成。
