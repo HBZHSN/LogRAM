@@ -204,6 +204,14 @@
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
 
+                            <TextBlock x:Name="SshBackendLabel"
+                                       Text="SSH 方案"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       Margin="0,10,0,4" />
+                            <ComboBox x:Name="SshBackendComboBox"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=SshBackendLabel}"
+                                      SelectionChanged="SshBackendComboBox_SelectionChanged" />
+
                             <Separator Margin="0,12,0,8"
                                        Background="{DynamicResource BorderBrush}" />
 

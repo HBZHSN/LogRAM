@@ -323,6 +323,12 @@ internal static class SelfTest
             using (var sshDialog = new SshOpenForm(parent.Handle, dark: true) { StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false })
             {
                 sshDialog.Show();
+                var backend = Field<ComboBox>(sshDialog, "_backend");
+                Check(backend.Visible && backend.Items.Count == 2 && sshDialog.Backend == SshBackend.Python,
+                    "NPP SSH settings default to Python");
+                backend.SelectedItem = SshBackend.Native;
+                Check(sshDialog.Backend == SshBackend.Native, "NPP SSH dialog selects Native");
+                backend.SelectedItem = SshBackend.Python;
                 using var browser = PumpResult(StartSshWorkerAsync());
                 typeof(SshOpenForm).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(sshDialog, browser);
                 Field<ComboBox>(sshDialog, "_hosts").Text = "linux-prod";

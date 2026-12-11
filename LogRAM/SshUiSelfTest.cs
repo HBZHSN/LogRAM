@@ -66,6 +66,17 @@ internal static class SshUiSelfTest
             Check(Math.Abs(memoryLabel.TranslatePoint(new Point(memoryLabel.ActualWidth / 2, 0), root).X - root.ActualWidth / 2) <= 1, "remote memory uses the same centered display at minimum width");
             Snapshot(window, Path.Combine(outputPath, "ssh-client-narrow.png"));
 
+            Call(window, "SettingsButton_Click", Get<Button>(window, "SettingsButton"), new RoutedEventArgs());
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            var settingsPopup = Get<Popup>(window, "SettingsPopup");
+            var backend = Get<ComboBox>(window, "SshBackendComboBox");
+            Check(backend.IsVisible && backend.Items.Count == 2 && backend.SelectedItem is SshBackend.Python,
+                "SSH settings expose Python and Native with Python selected by default");
+            backend.SelectedItem = SshBackend.Native;
+            Check(Get<AppSettings>(window, "_settings").SshBackend == SshBackend.Native, "SSH backend selection updates settings");
+            SnapshotElement((FrameworkElement)settingsPopup.Child, Path.Combine(outputPath, "ssh-settings.png"));
+            settingsPopup.IsOpen = false;
+
             var sshResults = Get<RangeObservableCollection<LogSearchResult>>(window, "_searchResults");
             Get<TextBox>(window, "SearchTextBox").Text = "in(page);notin(skip)";
             await (Task)Call(window, "StartSearchAsync")!;

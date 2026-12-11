@@ -192,13 +192,18 @@ internal sealed partial class ViewerForm : Form
     private async Task OpenSshDialogAsync(bool returnIfCancelled)
     {
         if (_busy || _dialogOpen || _closing) return;
-        using var dialog = new SshOpenForm(_parent, _dark);
+        using var dialog = new SshOpenForm(_parent, _dark, _settings.SshBackend);
         _dialogOpen = true;
         SetBusy(_busy);
         DialogResult result;
         try { result = dialog.ShowDialog(this); }
         finally { _dialogOpen = false; if (!_closing) SetBusy(_busy); }
         if (_closing) { dialog.Document?.Dispose(); return; }
+        if (_settings.SshBackend != dialog.Backend)
+        {
+            _settings.SshBackend = dialog.Backend;
+            _settings.Save(_settingsPath);
+        }
         if (result != DialogResult.OK || dialog.Document is not { } remote)
         {
             if (returnIfCancelled && _current is null)
@@ -216,7 +221,8 @@ internal sealed partial class ViewerForm : Form
         var fileName = Path.GetFileName(remote.Target.Path.TrimEnd('/', '\\'));
         if (string.IsNullOrEmpty(fileName)) fileName = remote.Target.Path;
         var existing = _sessions.FindIndex(item => item.IsRemote && item.Document.FilePath.Equals(uri, StringComparison.Ordinal));
-        if (existing >= 0 && _sessions[existing].RemoteDocument?.MemoryStatus is not null)
+        if (existing >= 0 && _sessions[existing].RemoteDocument is { MemoryStatus: not null } opened &&
+            opened.Target.Backend == remote.Target.Backend)
         {
             remote.Dispose();
             SelectSession(existing);
@@ -268,7 +274,7 @@ internal sealed partial class ViewerForm : Form
             ILogDocument document;
             if (isSsh)
             {
-                document = await SshLogDocument.OpenAsync(sshTarget, encoding, token);
+                document = await SshLogDocument.OpenAsync(sshTarget with { Backend = _settings.SshBackend }, encoding, token);
                 path = document.FilePath;
             }
             else

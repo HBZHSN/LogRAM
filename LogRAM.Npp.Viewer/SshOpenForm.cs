@@ -5,6 +5,7 @@ namespace LogRAM.Npp;
 internal sealed class SshOpenForm : Form
 {
     private readonly ComboBox _hosts = new() { DropDownStyle = ComboBoxStyle.DropDown, Dock = DockStyle.Fill };
+    private readonly ComboBox _backend = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly TextBox _path = new() { Text = "~", Dock = DockStyle.Fill };
     private readonly ListBox _files = new() { Dock = DockStyle.Fill, DisplayMember = nameof(SshDirectoryEntry.DisplayName), Font = new Font("Consolas", 10), IntegralHeight = false };
     private readonly Label _status = new() { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 4) };
@@ -15,14 +16,16 @@ internal sealed class SshOpenForm : Form
     private readonly ToolTip _tips = new();
     private SshSession? _session;
     private string? _connectedHost;
+    private SshBackend _connectedBackend;
     private string? _parent;
     private bool _busy;
     private bool _updatingPath;
     private CancellationTokenSource? _browseCts;
 
     internal SshLogDocument? Document { get; private set; }
+    internal SshBackend Backend => (SshBackend)_backend.SelectedItem!;
 
-    internal SshOpenForm(IntPtr hostParent, bool dark)
+    internal SshOpenForm(IntPtr hostParent, bool dark, SshBackend backend = SshBackend.Python)
     {
         Text = Loc.S.SshOpen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -49,11 +52,18 @@ internal sealed class SshOpenForm : Form
         for (var i = 0; i < 7; i++)
             layout.RowStyles.Add(new RowStyle(i == 3 ? SizeType.Percent : SizeType.AutoSize, i == 3 ? 100f : 0f));
 
-        var hostRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0) };
+        var hostRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, Margin = new Padding(0) };
         hostRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         hostRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        hostRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        hostRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
         hostRow.Controls.Add(new Label { Text = Loc.S.SshHost, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 10, 0) }, 0, 0);
         hostRow.Controls.Add(_hosts, 1, 0);
+        hostRow.Controls.Add(new Label { Text = Loc.S.SshBackendLabel, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(10, 0, 4, 0) }, 2, 0);
+        _backend.AccessibleName = Loc.S.SshBackendLabel;
+        _backend.Items.AddRange(Enum.GetValues<SshBackend>().Cast<object>().ToArray());
+        _backend.SelectedItem = backend;
+        hostRow.Controls.Add(_backend, 3, 0);
 
         var configLabel = new Label { Text = SshConfig.DefaultPath, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 6) };
 
@@ -88,8 +98,8 @@ internal sealed class SshOpenForm : Form
             var fore = Color.Gainsboro;
             BackColor = surface;
             ForeColor = fore;
-            _hosts.BackColor = _path.BackColor = _files.BackColor = back;
-            _hosts.ForeColor = _path.ForeColor = _files.ForeColor = fore;
+            _hosts.BackColor = _backend.BackColor = _path.BackColor = _files.BackColor = back;
+            _hosts.ForeColor = _backend.ForeColor = _path.ForeColor = _files.ForeColor = fore;
             foreach (var button in new[] { _browse, _up, _open, cancel })
             {
                 button.FlatStyle = FlatStyle.Flat;
@@ -107,6 +117,7 @@ internal sealed class SshOpenForm : Form
         catch (Exception ex) { _status.Text = ex.Message; }
 
         _browse.Click += async (_, _) => await BrowseAsync(_path.Text);
+        _backend.SelectedIndexChanged += (_, _) => _browseCts?.Cancel();
         _up.Click += async (_, _) => { if (_parent is not null) await BrowseAsync(_parent); };
         _files.SelectedIndexChanged += (_, _) =>
         {
@@ -146,7 +157,7 @@ internal sealed class SshOpenForm : Form
     private void SetBusy(bool busy)
     {
         _busy = busy;
-        _hosts.Enabled = _path.Enabled = _files.Enabled = _browse.Enabled = _open.Enabled = !busy;
+        _hosts.Enabled = _backend.Enabled = _path.Enabled = _files.Enabled = _browse.Enabled = _open.Enabled = !busy;
         _up.Enabled = !busy && _parent is not null;
         if (busy) _status.Text = Loc.S.Loading;
     }
@@ -161,11 +172,13 @@ internal sealed class SshOpenForm : Form
     private async Task EnsureSessionAsync(CancellationToken token)
     {
         var host = _hosts.Text.Trim();
-        if (_session is { IsConnected: true } && host == _connectedHost) return;
+        var backend = Backend;
+        if (_session is { IsConnected: true } && host == _connectedHost && backend == _connectedBackend) return;
         _session?.Dispose();
         _session = null;
-        _session = await SshSession.ConnectAsync(SshConfig.DefaultPath, host, token);
+        _session = await SshSession.ConnectAsync(SshConfig.DefaultPath, host, token, backend);
         _connectedHost = host;
+        _connectedBackend = backend;
     }
 
     private async Task BrowseAsync(string path, bool filter = false)
@@ -215,7 +228,7 @@ internal sealed class SshOpenForm : Form
         try
         {
             await EnsureSessionAsync(_closed.Token);
-            var target = new SshTarget(SshConfig.DefaultPath, _connectedHost!, _path.Text);
+            var target = new SshTarget(SshConfig.DefaultPath, _connectedHost!, _path.Text, _connectedBackend);
             var document = new SshLogDocument(target, _session!);
             await document.OpenAsync(LogTextEncoding.Utf8, _closed.Token);
             _closed.Token.ThrowIfCancellationRequested();

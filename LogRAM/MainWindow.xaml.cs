@@ -284,7 +284,7 @@ public sealed partial class MainWindow : Window
 
     private async void SshButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SshOpenDialog(this);
+        var dialog = new SshOpenDialog(this, _settings.SshBackend);
         if (dialog.ShowDialog() == true && dialog.Document is { } document)
         {
             await OpenOrSelectTabAsync(document.FilePath, document);
@@ -1054,6 +1054,7 @@ public sealed partial class MainWindow : Window
         FontSizeLabel.Text = s.FontSizeLabel;
         LanguageLabel.Text = s.LanguageLabel;
         InactiveMemoryReleaseLabel.Text = s.InactiveMemoryReleaseLabel;
+        SshBackendLabel.Text = s.SshBackendLabel;
         FileAssocLabel.Text = s.FileAssocLabel;
         FileAssocHintLabel.Text = s.FileAssocHint;
         ApplyFileAssociationButton.Content = s.ApplyAssocButton;
@@ -1160,6 +1161,7 @@ public sealed partial class MainWindow : Window
 
         FontSizeComboBox.ItemsSource = sizes;
         UpdateInactiveMemoryReleaseOptions();
+        SshBackendComboBox.ItemsSource = Enum.GetValues<SshBackend>();
 
         UpdateVersionText();
 
@@ -1180,6 +1182,7 @@ public sealed partial class MainWindow : Window
             .FirstOrDefault(text => text == sizeText);
 
         InactiveMemoryReleaseComboBox.SelectedValue = _settings.InactiveMemoryReleaseMinutes;
+        SshBackendComboBox.SelectedItem = _settings.SshBackend;
 
         _isUpdatingFontSettings = false;
 
@@ -1203,6 +1206,13 @@ public sealed partial class MainWindow : Window
             _inactiveMemoryReleaseTimer.Interval = TimeSpan.FromMinutes(minutes);
         }
 
+        SaveSettings();
+    }
+
+    private void SshBackendComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isUpdatingFontSettings || SshBackendComboBox.SelectedItem is not SshBackend backend) return;
+        _settings.SshBackend = backend;
         SaveSettings();
     }
 

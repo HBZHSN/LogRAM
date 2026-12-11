@@ -411,7 +411,11 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
         }
 
         // The returned URI is also the lookup key. Linux file names are case-sensitive.
-        return (target.DisplayPath, target.DisplayPath, target with { ConfigPath = sshConfigPath ?? target.ConfigPath });
+        return (target.DisplayPath, target.DisplayPath, target with
+        {
+            ConfigPath = sshConfigPath ?? target.ConfigPath,
+            Backend = SshConfig.BackendFromEnvironment
+        });
     }
 
     private static string RequiredString(JsonElement arguments, string name, int maxLength)

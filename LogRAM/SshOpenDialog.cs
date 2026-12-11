@@ -21,6 +21,7 @@ internal sealed class SshOpenDialog : Window
     private readonly Button _up = new() { Content = "↑", ToolTip = Loc.S.SshParent, Margin = new Thickness(8, 8, 0, 8), IsEnabled = false };
     private readonly Button _open = new() { Content = Loc.S.SshOpen, MinWidth = 90, IsDefault = true };
     private readonly CancellationTokenSource _closed = new();
+    private readonly SshBackend _backend;
     private SshSession? _session;
     private string? _connectedHost;
     private string? _parent;
@@ -30,8 +31,9 @@ internal sealed class SshOpenDialog : Window
 
     internal SshLogDocument? Document { get; private set; }
 
-    internal SshOpenDialog(Window owner)
+    internal SshOpenDialog(Window owner, SshBackend backend = SshBackend.Python)
     {
+        _backend = backend;
         Owner = owner;
         Title = Loc.S.SshOpen;
         Width = 720;
@@ -137,7 +139,7 @@ internal sealed class SshOpenDialog : Window
         if (_session is { IsConnected: true } && host == _connectedHost) return;
         _session?.Dispose();
         _session = null;
-        _session = await SshSession.ConnectAsync(SshConfig.DefaultPath, host, token);
+        _session = await SshSession.ConnectAsync(SshConfig.DefaultPath, host, token, _backend);
         _connectedHost = host;
     }
 
@@ -182,7 +184,7 @@ internal sealed class SshOpenDialog : Window
         try
         {
             await EnsureSessionAsync(_closed.Token);
-            var target = new SshTarget(SshConfig.DefaultPath, _connectedHost!, _path.Text);
+            var target = new SshTarget(SshConfig.DefaultPath, _connectedHost!, _path.Text, _backend);
             var document = new SshLogDocument(target, _session!);
             await document.OpenAsync(LogTextEncoding.Utf8, _closed.Token);
             _closed.Token.ThrowIfCancellationRequested();
