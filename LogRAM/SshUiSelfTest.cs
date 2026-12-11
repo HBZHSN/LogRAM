@@ -87,17 +87,38 @@ internal static class SshUiSelfTest
             Check(firstBatch > 1000 && firstBatch < 2300 && remote.MatchCount == 2300 && remote.HasMoreSearchResults,
                 "SSH search initially renders one 10 MiB batch");
             Get<TextBox>(window, "SearchTextBox").Text = "different unsubmitted query";
-            Call(window, "SetSearchScrollFromThumbTop", Get<FrameworkElement>(window, "SearchScrollTrack").ActualHeight);
-            await WaitUntilAsync(() => sshResults.Count > firstBatch && !Get<bool>(window, "_isSearching"));
-            var secondBatchTotal = sshResults.Count;
-            Check(secondBatchTotal > firstBatch && secondBatchTotal < 2300 && remote.HasMoreSearchResults,
-                "scrollbar loads the second 10 MiB page of the submitted query");
+            var searchTrackHeight = Get<FrameworkElement>(window, "SearchScrollTrack").ActualHeight;
+            Call(window, "SetSearchScrollFromThumbTop", searchTrackHeight);
+            // 拖到底部后滑块应按总数停在底部，而不是停在首批末尾待续传后回弹。
+            var thumbAtDrag = Get<FrameworkElement>(window, "SearchScrollThumb");
+            var thumbTransformAtDrag = Get<System.Windows.Media.TranslateTransform>(window, "SearchScrollThumbTransform");
+            Check(Get<long?>(window, "_pendingSearchTopIndex") == 2300L - Get<int>(window, "_searchPageLineCount") &&
+                  Math.Abs(thumbTransformAtDrag.Y + thumbAtDrag.Height - searchTrackHeight) <= 1,
+                "search scrollbar spans all remote matches and stays at the bottom while loading");
+            await WaitUntilAsync(() => sshResults.Count == 2300 && !Get<bool>(window, "_isSearching"));
+            var thumbAtEnd = Get<FrameworkElement>(window, "SearchScrollThumb");
+            var thumbTransformAtEnd = Get<System.Windows.Media.TranslateTransform>(window, "SearchScrollThumbTransform");
+            Check(sshResults.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(6, 2300).Select(line => (long)line)) &&
+                  Get<TextBox>(window, "SearchContentBox").Text.Contains("PAGE 2300") && !remote.HasMoreSearchResults &&
+                  Get<int>(window, "_searchTopIndex") == 2300 - Get<int>(window, "_searchPageLineCount") &&
+                  Math.Abs(thumbTransformAtEnd.Y + thumbAtEnd.Height - searchTrackHeight) <= 1,
+                  "dragging the search scrollbar to the bottom loads successive batches and shows the last results");
+
+            // 滚轮一次滚动 1500 行：只续传到该目标可达为止，第二次滚轮再到最后一页。
+            Get<TextBox>(window, "SearchTextBox").Text = "in(page);notin(skip)";
+            await (Task)Call(window, "StartSearchAsync")!;
+            Check(sshResults.Count == firstBatch && remote.HasMoreSearchResults,
+                "fresh SSH search for wheel scrolling starts at the first batch");
             var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -60000) { RoutedEvent = Mouse.PreviewMouseWheelEvent };
             Get<Grid>(window, "SearchGrid").RaiseEvent(wheel);
+            await WaitUntilAsync(() => Get<int>(window, "_searchTopIndex") == 1500 && !Get<bool>(window, "_isSearching"));
+            Check(sshResults.Count > firstBatch && sshResults.Count < 2300 && remote.HasMoreSearchResults &&
+                  Get<TextBox>(window, "SearchContentBox").Text.StartsWith("PAGE 1501"),
+                  "wheel scrolling loads batches only until the requested position is reachable");
+            Get<Grid>(window, "SearchGrid").RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -60000) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
             await WaitUntilAsync(() => sshResults.Count == 2300 && !Get<bool>(window, "_isSearching"));
-            Check(sshResults.Select(item => item.LineNumber).SequenceEqual(Enumerable.Range(6, 2300).Select(line => (long)line)) &&
-                  Get<TextBox>(window, "SearchContentBox").Text.Contains("PAGE 2300") && !remote.HasMoreSearchResults,
-                  "scrollbar and wheel load successive 10 MiB pages of the submitted query");
+            Check(Get<TextBox>(window, "SearchContentBox").Text.Contains("PAGE 2300") && !remote.HasMoreSearchResults,
+                  "a second wheel scroll reaches the last search page");
 
             // Secondary search "All" on partially loaded SSH results: must load all remaining batches before filtering.
             Get<TextBox>(window, "SearchTextBox").Text = "in(page);notin(skip)";

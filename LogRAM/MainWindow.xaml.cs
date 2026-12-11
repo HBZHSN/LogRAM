@@ -183,6 +183,8 @@ public sealed partial class MainWindow : Window
     private double _logScrollDragOffsetY;
     private int _searchPageLineCount = MinPageLineCount;
     private int _searchTopIndex;
+    // 尚未回传到目标位置时记录的目标顶行（按命中总数计），续传到达后清除。
+    private long? _pendingSearchTopIndex;
     private int _selectedSearchResultIndex = -1;
     private bool _isDraggingSearchScrollThumb;
     private double _searchScrollDragOffsetY;
@@ -454,6 +456,7 @@ public sealed partial class MainWindow : Window
         }
 
         SaveCurrentTabState();
+        _pendingSearchTopIndex = null;
         _pageCts?.Cancel();
         _liveRefreshTimer.Stop();
         _currentTab = tab;
@@ -1454,6 +1457,7 @@ public sealed partial class MainWindow : Window
     private void NavigateToSearchResultIndex(int index)
     {
         index = Math.Clamp(index, 0, _searchResults.Count - 1);
+        _pendingSearchTopIndex = null;
         _selectedSearchResultIndex = index;
 
         if (index < _searchTopIndex || index >= _searchTopIndex + _searchPageLineCount)
@@ -2489,6 +2493,7 @@ public sealed partial class MainWindow : Window
 
             if ((added.Count > 0 || refreshedExisting || removed) && isActive)
             {
+                if (followWhenAtEnd) _pendingSearchTopIndex = null;
                 _searchTopIndex = searchTopIndex;
                 RefreshSearchTextBoxes(preserveSelection: !followWhenAtEnd);
                 UpdateSearchScrollAvailability();
@@ -2503,7 +2508,7 @@ public sealed partial class MainWindow : Window
         }, DispatcherPriority.Background).Task;
     }
 
-    private async Task LoadMoreSearchResultsAsync(long requestedTop)
+    private async Task LoadMoreSearchResultsAsync()
     {
         if (_isOpening || _isSearching || _isRefreshingLive || _activeSearchCriteria is null ||
             _document is not SshLogDocument { HasMoreSearchResults: true } remote)
@@ -2511,28 +2516,70 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        var tab = _currentTab;
         using var cts = new CancellationTokenSource();
         _searchCts = cts;
         _isSearching = true;
         var previousStatus = SearchStatusTextBlock.Text;
-        var previousTop = _searchTopIndex;
         SearchStatusTextBlock.Text = Loc.S.SshLoadingResults;
         UpdateControlState();
         try
         {
-            var batch = await remote.LoadNextSearchPageAsync(cts.Token);
-            await AddSearchResultBatchCore(batch, followWhenAtEnd: false);
-            if (_searchTopIndex == previousTop) SetSearchTopIndex(requestedTop, loadAtEnd: false);
-            SearchStatusTextBlock.Text = previousStatus;
+            while (remote.HasMoreSearchResults)
+            {
+                if (!ReferenceEquals(tab, _currentTab) || !ReferenceEquals(_document, remote))
+                {
+                    break;
+                }
+
+                var batch = await remote.LoadNextSearchPageAsync(cts.Token);
+                if (!ReferenceEquals(tab, _currentTab) || !ReferenceEquals(_document, remote))
+                {
+                    break;
+                }
+
+                await AddSearchResultBatchCore(batch, followWhenAtEnd: false);
+                if (!ReferenceEquals(tab, _currentTab) || !ReferenceEquals(_document, remote))
+                {
+                    break;
+                }
+
+                if (_pendingSearchTopIndex is { } pending && pending > LoadedSearchMaxTopIndex)
+                {
+                    SearchProgressBar.Value = remote.MatchCount > 0
+                        ? Math.Clamp(remote.ReturnedCount * 100.0 / remote.MatchCount, 0, 100)
+                        : 0;
+                    SearchProgressBar.Visibility = Visibility.Visible;
+                    continue;
+                }
+
+                if (_pendingSearchTopIndex is { } reachable)
+                {
+                    SetSearchTopIndex(reachable, loadAtEnd: false);
+                }
+
+                break;
+            }
+
+            if (ReferenceEquals(tab, _currentTab))
+            {
+                SearchStatusTextBlock.Text = previousStatus;
+            }
         }
         catch (OperationCanceledException)
         {
-            SearchStatusTextBlock.Text = previousStatus;
+            if (ReferenceEquals(tab, _currentTab))
+            {
+                SearchStatusTextBlock.Text = previousStatus;
+            }
         }
         catch (Exception ex)
         {
-            SearchStatusTextBlock.Text = Loc.S.SearchFailedTitle;
-            await ShowErrorAsync(Loc.S.SearchFailedTitle, DescribeException(ex));
+            if (ReferenceEquals(tab, _currentTab))
+            {
+                SearchStatusTextBlock.Text = Loc.S.SearchFailedTitle;
+                await ShowErrorAsync(Loc.S.SearchFailedTitle, DescribeException(ex));
+            }
         }
         finally
         {
@@ -2541,7 +2588,19 @@ public sealed partial class MainWindow : Window
                 _searchCts = null;
             }
             _isSearching = false;
-            RefreshResultFindAfterBatch(revealMatch: false);
+            SearchProgressBar.Visibility = Visibility.Collapsed;
+            var isCurrentTab = ReferenceEquals(tab, _currentTab);
+            if (isCurrentTab && _pendingSearchTopIndex > LoadedSearchMaxTopIndex)
+            {
+                // 取消、失败或目标不可达时回到实际已加载页，之后可继续滚动重试。
+                _pendingSearchTopIndex = null;
+            }
+
+            if (isCurrentTab)
+            {
+                UpdateSearchScrollThumb();
+                RefreshResultFindAfterBatch(revealMatch: false);
+            }
             UpdateControlState();
         }
     }
@@ -2555,6 +2614,7 @@ public sealed partial class MainWindow : Window
         }
 
         var tab = _currentTab;
+        _pendingSearchTopIndex = null;
         using var cts = new CancellationTokenSource();
         _searchCts = cts;
         _isSearching = true;
@@ -2620,6 +2680,7 @@ public sealed partial class MainWindow : Window
 
     private void ClearSearchResults()
     {
+        _pendingSearchTopIndex = null;
         _searchResults.Clear();
         _searchResultLineNumbers.Clear();
         _searchResultsByLineNumber.Clear();
@@ -2682,10 +2743,20 @@ public sealed partial class MainWindow : Window
         ScheduleSearchHorizontalScrollState();
     }
 
+    // 滚动条按全部命中规划；远程未回传部分只影响能显示的已加载页，不影响滑块范围。
+    private long SearchTotalCount => _document is SshLogDocument remote
+        ? Math.Max(remote.MatchCount, _searchResults.Count)
+        : _searchResults.Count;
+
+    private long LoadedSearchMaxTopIndex => Math.Max(0, _searchResults.Count - _searchPageLineCount);
+
+    private long SearchMaxTopIndex => Math.Max(0, SearchTotalCount - _searchPageLineCount);
+
+    private long EffectiveSearchTopIndex => _pendingSearchTopIndex ?? _searchTopIndex;
+
     private void ClampSearchTopIndex()
     {
-        var maxTopIndex = Math.Max(0, _searchResults.Count - _searchPageLineCount);
-        _searchTopIndex = (int)Math.Clamp((long)_searchTopIndex, 0, maxTopIndex);
+        _searchTopIndex = (int)Math.Clamp((long)_searchTopIndex, 0, LoadedSearchMaxTopIndex);
     }
 
     private void UpdateLineNumberColumnWidth()
@@ -2721,6 +2792,7 @@ public sealed partial class MainWindow : Window
 
     private void ClearSearchTextBoxes()
     {
+        _pendingSearchTopIndex = null;
         _searchTopIndex = 0;
         SearchLineNumberBox.Clear();
         SearchContentBox.ShowPage(0, string.Empty);
@@ -2973,22 +3045,40 @@ public sealed partial class MainWindow : Window
 
     private void ScrollSearchByLines(long lineDelta)
     {
-        if (lineDelta != 0) SetSearchTopIndex(_searchTopIndex + lineDelta, loadAtEnd: lineDelta > 0);
+        if (lineDelta != 0) SetSearchTopIndex(EffectiveSearchTopIndex + lineDelta, loadAtEnd: lineDelta > 0);
     }
 
     private void SetSearchTopIndex(long requestedTop, bool loadAtEnd)
     {
-        var maxTopIndex = Math.Max(0, _searchResults.Count - _searchPageLineCount);
-        var target = (int)Math.Clamp(requestedTop, 0, maxTopIndex);
-        if (target != _searchTopIndex)
+        var loadedMaxTopIndex = LoadedSearchMaxTopIndex;
+        var target = Math.Clamp(requestedTop, 0, SearchMaxTopIndex);
+        if (target <= loadedMaxTopIndex)
         {
-            _searchTopIndex = target;
-            RefreshSearchTextBoxes(preserveSelection: true);
+            _pendingSearchTopIndex = null;
+            if (target != _searchTopIndex)
+            {
+                _searchTopIndex = (int)target;
+                RefreshSearchTextBoxes(preserveSelection: true);
+            }
+            UpdateSearchScrollThumb();
+        }
+        else
+        {
+            // 目标尚在远程未回传部分：先停在已加载末页，滑块停留在目标位置，续传到达后跳转。
+            _pendingSearchTopIndex = target;
+            if (_searchTopIndex != loadedMaxTopIndex)
+            {
+                _searchTopIndex = (int)loadedMaxTopIndex;
+                RefreshSearchTextBoxes(preserveSelection: true);
+            }
             UpdateSearchScrollThumb();
         }
 
-        if (loadAtEnd && target >= maxTopIndex - _searchPageLineCount)
-            _ = LoadMoreSearchResultsAsync(requestedTop);
+        if (loadAtEnd && _document is SshLogDocument { HasMoreSearchResults: true } &&
+            target >= loadedMaxTopIndex - _searchPageLineCount)
+        {
+            _ = LoadMoreSearchResultsAsync();
+        }
     }
 
     private void SearchScrollTrack_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -3054,17 +3144,17 @@ public sealed partial class MainWindow : Window
         var thumbHeight = GetSearchScrollThumbHeight();
         var maxThumbTop = Math.Max(0, SearchScrollTrack.ActualHeight - thumbHeight);
         var thumbTop = Math.Clamp(requestedTop, 0, maxThumbTop);
-        var maxValue = Math.Max(1, _searchResults.Count - _searchPageLineCount);
+        var maxValue = Math.Max(1, SearchMaxTopIndex);
         var target = maxThumbTop <= 0
-            ? 0
-            : (int)Math.Clamp(Math.Round(thumbTop / maxThumbTop * maxValue), 0, maxValue);
+            ? 0L
+            : (long)Math.Clamp(Math.Round(thumbTop / maxThumbTop * maxValue), 0, maxValue);
 
-        SetSearchTopIndex(target, loadAtEnd: target >= _searchTopIndex);
+        SetSearchTopIndex(target, loadAtEnd: target >= EffectiveSearchTopIndex);
     }
 
     private bool CanScrollSearch()
     {
-        return _searchResults.Count > _searchPageLineCount;
+        return SearchTotalCount > _searchPageLineCount;
     }
 
     private void UpdateSearchScrollAvailability()
@@ -3085,12 +3175,12 @@ public sealed partial class MainWindow : Window
 
         var trackHeight = SearchScrollTrack.ActualHeight;
         var thumbHeight = Math.Clamp(
-            trackHeight * _searchPageLineCount / _searchResults.Count,
+            trackHeight * _searchPageLineCount / SearchTotalCount,
             Math.Min(SearchScrollThumb.MinHeight, trackHeight),
             trackHeight);
         var maxThumbTop = Math.Max(0, trackHeight - thumbHeight);
-        var maxValue = Math.Max(1, _searchResults.Count - _searchPageLineCount);
-        var value = Math.Clamp((long)_searchTopIndex, 0, maxValue);
+        var maxValue = Math.Max(1, SearchMaxTopIndex);
+        var value = Math.Clamp(EffectiveSearchTopIndex, 0, maxValue);
 
         SearchScrollThumb.Height = thumbHeight;
         SearchScrollThumbTransform.Y = maxThumbTop * value / maxValue;

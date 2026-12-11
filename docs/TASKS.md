@@ -306,3 +306,19 @@
 | `.\scripts\bump-version.ps1 -CheckOnly` | 通过，当前版本 1.6.2 与唯一版本源一致。 |
 
 待验证项：独立 GUI `--ssh-ui-self-test <临时目录>` 本次在提交前混合工作区快照上复跑时失败于另一在途搜索滚动条改动的新增断言，且其后该改动一度处于编译中间状态（与本任务无关的 `RenderPinMarkers` 重载错误）；其后同一混合工作区复跑已通过（含本任务断言）。本任务三批提交（`be2109c`、`3306b3f`、`c0bd9b9`）完成后，将 HEAD 归档到干净目录构建并复跑全部自检：解决方案构建、Python 协议测试、Viewer `--self-test` 与 `--ui-self-test`、CLI/MCP 自检和 GUI `--ssh-ui-self-test`（含本任务新增的中文高级搜索直搜与弹窗提交断言）均通过。NPP 便携宿主集成回归与真实远程 Linux OpenSSH 主机联调本次未执行（SSH 协议未变，Python 工作进程匹配器由本地协议测试覆盖）。
+
+### T-014
+
+2026-12-11 优化独立 GUI 与 Notepad++ 查看器的 SSH 搜索结果纵向滚动条：滑块大小和位置改按远端命中总数规划，不再只按已回传数量绘制。拖动滚动条或滚轮超出已回传范围时，界面停留在已加载末页显示、滑块停留在目标位置，逐批续传后续批次（每批约 10 MiB）直到目标位置可达或全部回传；拖到底部一次即显示最后一页，无需反复拖动。取消、失败或切换标签时回到实际已加载页，之后可继续滚动重试；本地文档滚动条按已有结果计数，行为不变。 [SSH 规格](impl-spec/002-ssh-log.md) · [验收](TEST_STYLE.md#ac-04-ssh-远程查看)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128` 与本机 Python 工作进程。
+
+| 命令 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64 --no-restore` | 通过，0 错误、0 警告。 |
+| `LogRAM.exe --ssh-ui-self-test <临时目录>` | 通过（含新增断言：拖到底部时滑块按总数停在轨道底部且等待期间不回弹，一次拖到底逐批加载至 2300 条并显示 `PAGE 2300` 所在页；滚轮滚动 1500 行只续传到目标可达，第二次滚轮到达最后一页）。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --ui-self-test` | 通过（含新增断言：从首批一次滚动到 2300 抵达末条；滚动到首批条数附近只续传到第二批）。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --self-test`、`dotnet LogRAM-cli/bin/Release/net8.0/LogRAM-cli.dll --ssh-self-test` | 均通过。 |
+| `python -B scripts/test_ssh_agent.py` | 17 项通过，跳过 1 项 Linux 多进程项。 |
+
+待验证项：真实远程 Linux OpenSSH 主机上的拖动到底部、实体鼠标滚轮与 Notepad++ 便携宿主集成回归本次未执行，后续按 [AC-04](TEST_STYLE.md#ac-04-ssh-远程查看) 复跑。期间工作区并行在途改动（T-013 及原文固定功能）一度处于编译中间状态导致 NPP 项目暂不可编译，待其补齐后全量构建（0 错误、0 警告）与上述 UI/引擎自检已在最终工作区复跑通过。

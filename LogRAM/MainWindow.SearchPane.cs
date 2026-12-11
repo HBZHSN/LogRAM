@@ -606,6 +606,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        _pendingSearchTopIndex = null;
         _selectedSearchResultIndex = resultIndex;
         if (resultIndex < _searchTopIndex || resultIndex >= _searchTopIndex + _searchPageLineCount)
         {
@@ -616,6 +617,7 @@ public sealed partial class MainWindow
         }
         else
         {
+            UpdateSearchScrollThumb();
             ScheduleSearchFindHighlight();
         }
 

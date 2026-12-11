@@ -15,6 +15,8 @@ internal sealed partial class ViewerForm : Form
     private bool _busy, _backgroundBusy, _dark, _updating, _closing, _dialogOpen, _showingDocumentStatus;
     private int _openRequestGeneration;
     private long _lastRemoteLiveTick, _lastRemoteMemoryTick;
+    // 尚未回传到目标位置时记录的目标顶行（按命中总数计），续传到达后清除。
+    private long? _pendingResultsTop;
     private Keys _workspaceShortcut = Keys.Control | Keys.Alt | Keys.L;
     private readonly ToolStrip _queryBar = new() { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden };
     private readonly ToolStripButton _refresh = new(), _live = new() { CheckOnClick = true },
@@ -308,6 +310,7 @@ internal sealed partial class ViewerForm : Form
             _current.CaseSensitive = _case.Checked;
         }
         _current = index >= 0 && index < _sessions.Count ? _sessions[index] : null;
+        _pendingResultsTop = null;
         _selectedMatch = -1;
         _highlightedSourceLine = -1;
         _updating = true;
@@ -373,6 +376,7 @@ internal sealed partial class ViewerForm : Form
         if (_busy || _current is null) return;
         if (string.IsNullOrWhiteSpace(_query.Text)) { _query.Focus(); return; }
         var session = _current;
+        _pendingResultsTop = null;
         await RunOperationAsync(async token =>
         {
             SetTransientStatus(T("正在搜索…", "Searching…"));
@@ -472,7 +476,11 @@ internal sealed partial class ViewerForm : Form
             _current.ResultsTop = Math.Clamp(_current.ResultsTop, 0, Math.Max(0, matches - resultRows));
         }
         SetScroll(_sourceScroll, lines, sourceRows, (int)Math.Min(int.MaxValue - 1L, (_current?.SourceTop ?? 1) - 1));
-        SetScroll(_resultsScroll, matches, resultRows, _current?.ResultsTop ?? 0);
+        // 远程结果滚动条按全部命中规划，未回传部分同样占据滑块范围。
+        var resultsTotal = _current is null ? 0 : (int)Math.Min(int.MaxValue, ResultsScrollTotal(_current));
+        var resultsValue = _current is null ? 0
+            : (int)Math.Clamp(EffectiveResultsTop(_current), 0, Math.Max(0, resultsTotal - resultRows));
+        SetScroll(_resultsScroll, resultsTotal, resultRows, resultsValue);
         _source.RowCount = Math.Min(sourceRows, lines);
         _results.RowCount = Math.Min(resultRows, matches);
         _source.Invalidate();
@@ -526,6 +534,11 @@ internal sealed partial class ViewerForm : Form
         grid.Columns[1].Width = Math.Min(65536, width);
     }
 
+    private static long ResultsScrollTotal(LogSession session) =>
+        session.IsRemote ? Math.Max(session.TotalMatchCount, session.MatchCount) : session.MatchCount;
+
+    private long EffectiveResultsTop(LogSession session) => _pendingResultsTop ?? session.ResultsTop;
+
     private static void SetScroll(VScrollBar scroll, int total, int page, int value)
     {
         scroll.Maximum = Math.Max(0, total - 1);
@@ -550,7 +563,7 @@ internal sealed partial class ViewerForm : Form
         if (_current is null) return;
         if (results)
         {
-            _ = ScrollResultsToAsync((long)_current.ResultsTop + delta);
+            _ = ScrollResultsToAsync(EffectiveResultsTop(_current) + delta);
             return;
         }
         _current.SourceTop = Math.Clamp(_current.SourceTop + delta, 1, Math.Max(1, _current.Document.LineCount - VisibleRows(_source) + 1));
@@ -561,25 +574,54 @@ internal sealed partial class ViewerForm : Form
     {
         if (_current is not { } session) return;
         var rows = VisibleRows(_results);
-        var previousTop = session.ResultsTop;
-        session.ResultsTop = (int)Math.Clamp(requestedTop, 0, Math.Max(0, session.MatchCount - rows));
+        var previousTop = EffectiveResultsTop(session);
+        var loadedMaxTop = Math.Max(0L, session.MatchCount - (long)rows);
+        var target = Math.Clamp(requestedTop, 0, Math.Max(0L, ResultsScrollTotal(session) - rows));
+        if (target <= loadedMaxTop)
+        {
+            _pendingResultsTop = null;
+            session.ResultsTop = (int)target;
+        }
+        else
+        {
+            // 目标尚在远程未回传部分：先停在已加载末页，滑块停留在目标位置，续传到达后跳转。
+            _pendingResultsTop = target;
+            session.ResultsTop = (int)loadedMaxTop;
+        }
         UpdatePages();
-        if (requestedTop < previousTop || _busy || _dialogOpen || session.RemoteDocument?.HasMoreSearchResults != true ||
-            session.ResultsTop < session.MatchCount - 2L * rows) return;
+        if (target < previousTop || _busy || _dialogOpen || session.RemoteDocument?.HasMoreSearchResults != true ||
+            target < loadedMaxTop - rows) return;
 
         await RunOperationAsync(async token =>
         {
-            if (_current != session || session.RemoteDocument?.HasMoreSearchResults != true ||
-                session.ResultsTop < session.MatchCount - 2L * rows) return;
+            if (_current != session || session.RemoteDocument?.HasMoreSearchResults != true) return;
+            if (_pendingResultsTop is null && session.ResultsTop < session.MatchCount - 2L * rows) return;
 
-            var topAtRequest = session.ResultsTop;
             var status = _status.Text;
             var showingDocumentStatus = _showingDocumentStatus;
             SetTransientStatus(Loc.S.SshLoadingResults);
-            await session.LoadNextSearchPageAsync(token);
-            if (_closing) return;
-            if (session.ResultsTop == topAtRequest)
-                session.ResultsTop = (int)Math.Clamp(requestedTop, 0, Math.Max(0, session.MatchCount - rows));
+            while (session.RemoteDocument?.HasMoreSearchResults == true)
+            {
+                if (_closing || _current != session) break;
+                await session.LoadNextSearchPageAsync(token);
+                if (_closing || _current != session) break;
+                var loadedMax = Math.Max(0, session.MatchCount - rows);
+                if (_pendingResultsTop is { } pending && pending > loadedMax)
+                {
+                    session.ResultsTop = loadedMax;
+                    UpdatePages();
+                    continue;
+                }
+
+                if (_pendingResultsTop is { } reachable)
+                {
+                    session.ResultsTop = (int)Math.Clamp(reachable, 0, loadedMax);
+                    _pendingResultsTop = null;
+                }
+
+                break;
+            }
+            if (_current != session || _closing) return;
             if (session.IsResultFindOpen && !string.IsNullOrEmpty(session.ResultFindQuery))
             {
                 var preferred = session.CurrentResultFindIndex >= 0 ? session.ResultFindMatchAt(session.CurrentResultFindIndex) : -1;
@@ -588,12 +630,19 @@ internal sealed partial class ViewerForm : Form
             if (showingDocumentStatus) DocumentStatus();
             else SetTransientStatus(status ?? "");
         });
+        if (_current == session && _pendingResultsTop > Math.Max(0, session.MatchCount - rows))
+        {
+            // 取消或失败时未抵达目标：滑块回到实际已加载页，之后可继续滚动重试。
+            _pendingResultsTop = null;
+            UpdatePages();
+        }
     }
 
     private int _selectedMatch = -1;
     private void ShowMatch(int index)
     {
         if (_current is null || index < 0 || index >= _current.MatchCount) return;
+        _pendingResultsTop = null;
         _selectedMatch = index;
         var line = _current.MatchLine(index);
         _highlightedSourceLine = line;

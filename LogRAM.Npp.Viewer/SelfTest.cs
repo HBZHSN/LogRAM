@@ -423,6 +423,12 @@ internal static class SelfTest
             // Remote secondary search "All" loads all remaining batches even when batch 1 has 0 matches or partial matches.
             Pump((Task)Call(viewer, "SearchAsync")!);
             Check(paged.MatchCount == firstRemoteBatch && paged.RemoteDocument!.HasMoreSearchResults, "fresh remote search starts at first 10 MiB batch");
+            Pump((Task)Call(viewer, "ScrollResultsToAsync", 2300L)!);
+            Check(paged.MatchCount == 2300 && !paged.RemoteDocument!.HasMoreSearchResults &&
+                  paged.GetResultLineText(2299).StartsWith("PAGE 2300"),
+                "scrolling the results scrollbar to the bottom reaches the last result in one gesture");
+            Pump((Task)Call(viewer, "SearchAsync")!);
+            Check(paged.MatchCount == firstRemoteBatch && paged.RemoteDocument!.HasMoreSearchResults, "fresh remote search resets to first 10 MiB batch");
             viewer.OpenResultFindBar();
             findInput.Text = "TAIL_ONLY";
             Check(findCount.Text == Loc.S.ResultFindNoMatches && Field<Button>(viewer, "_resultFindAll").Enabled,

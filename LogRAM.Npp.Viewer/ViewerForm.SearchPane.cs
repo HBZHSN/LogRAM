@@ -356,6 +356,7 @@ internal sealed partial class ViewerForm
 
         var resultIndex = _current.ResultFindMatchAt(_current.CurrentResultFindIndex);
         if (resultIndex < 0 || resultIndex >= _current.MatchCount) return;
+        _pendingResultsTop = null;
 
         if (navigateToSource)
         {
@@ -372,7 +373,7 @@ internal sealed partial class ViewerForm
         }
         else
         {
-            _results.Invalidate();
+            UpdatePages();
         }
         _results.ClearSelection();
         var row = resultIndex - _current.ResultsTop;
@@ -387,6 +388,7 @@ internal sealed partial class ViewerForm
         if (string.IsNullOrEmpty(query)) return;
 
         var session = _current;
+        _pendingResultsTop = null;
         if (session.RemoteDocument is { HasMoreSearchResults: true } remote)
         {
             var completed = false;
