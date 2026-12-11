@@ -370,3 +370,21 @@
 | `python -B site/build.py` | 双语站点生成通过；新增 Agent 配对章节出现在 benchmarks 页（构建输出已核对）。 |
 
 待验证项：tokens/费用逐轮波动较大（7/10 且前后半翻转），如需更稳的结论可续跑第 11–30 轮（协议与统计方法已存于临时目录，入仓数据可作前 10 轮基线）；冷页缓存/冷盘条件下未测（本次为热 OS 页缓存，MCP 每轮 `close_log` 后重载约 1.5 GB 的时间已含在工具时长内）；官网 Pages 待推送后由工作流按最新 Release 重新生成。
+
+### T-018
+
+2026-12-11 发布 1.6.3：版本号在此前工作中已改至 1.6.3（`Directory.Build.props` 与 MCP `server.json` 同步），本次按 [发布 skill](../.agents/skills/logram-release/SKILL.md) 全流程执行——`update-local.ps1 -SkipVersionUpdate` 完成解决方案构建、CLI/MCP/GUI 发布安装与安装后自检；分批提交（benchmark 文档、T-017 记录、升版、`.gitignore`）并推送；GUI 按 `win-x64` profile（含 `WrapAsSingleExe` 目标）与 `win-x64-fd` profile 分别发布自包含与框架依赖资产并逐个运行 `--ssh-self-test`；`build-npp.ps1` 完成 x64/x86 插件构建（x86 清除指向旧盘符的 CMake 缓存后通过，路由测试与查看器自检通过）；更新 README、Scoop、WinGet 新清单（`1.6.3/` 并通过 `winget validate`）、官网下载表的版本号指针与哈希（fd 资产因 Core 内嵌两个 Linux SSH 工作进程由约 1.6 MB 增至约 14 MB，相关“小于 2 MB”表述同步改掉）并推送。发布方式变更：自本版起主程序与 Notepad++ 插件合并到同一个 GitHub Release（不再单独建 `npp-<版本>` Release），[LogRAM 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) 含 8 个资产：`LogRAM-win-x64.exe`（78,956,032 字节）、`LogRAM-win-x64-fd.exe`（13,696,057）、`LogRAM-cli.exe`（40,920,432）、`LogRAM-mcp.exe`（40,939,161）、`LogRAM.Npp-1.6.3-x64.zip` / `-x64-plugin-admin.zip` / `-x86.zip` / `-x86-plugin-admin.zip`。官网 Pages 环境原仅允许 `master` 部署导致 Release 事件运行被拒，本次已补 `*` tag 策略（线上站点由合并指针推送后的 master 运行成功部署，未重跑旧 tag 运行以免覆盖）。官方插件列表更新已提交 PR [notepad-plus-plus/nppPluginList#1329](https://github.com/notepad-plus-plus/nppPluginList/pull/1329)（x64/x86 条目改为 1.6.3，下载路径指向主 Release，`id` 为对应 plugin-admin zip 的 SHA-256）。
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`（本机发布）与 `10.0.302`（GUI 两个发布 profile 资产）、CMake + VS2022/MinGW（NPP）、本机 vLLM。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `scripts\bump-version.ps1 -CheckOnly` | 通过，1.6.3 与唯一版本源一致。 |
+| `scripts\update-local.ps1 -SkipVersionUpdate` | 构建 0 错误；GUI/CLI/MCP 发布并安装至本机路径（旧版已备份）；CLI 两处 `--ssh-self-test`、MCP `--self-test` 与 stdio 版本核对、GUI `--ssh-self-test` / `--ssh-ui-self-test` 均通过。 |
+| GUI 双 profile 发布与资产自检 | `win-x64`（自带封装目标，图标须用 `LogRAM.ico`）与 `win-x64-fd` 资产的 `--ssh-self-test` 退出码均为 0，文件版本 1.6.3.0。 |
+| `scripts\build-npp.ps1`（x64）与 `-Architecture x86` | 均通过路由自检与查看器 `--self-test` / `--ui-self-test`，四个 zip 生成；x86 首次因旧 CMake 缓存指向旧盘符失败，清缓存后通过。 |
+| `winget validate --manifest packaging\winget\manifests\h\HBZHSN\LogRAM\1.6.3`、`python -B site/build.py` | 均通过（官网构建需注意英文描述长度上限，已缩短）。 |
+| `gh release view 1.6.3 --json assets` | 8 个资产大小与 digest 与本地 SHA-256 逐一一致。 |
+| `gh pr create`（nppPluginList #1329） | PR 已创建（提交时状态为 open，待上游合并）。 |
+
+待验证项：官方插件列表 PR 合并前，Plugins Admin 中仍显示 1.5.0（手动包已可安装 1.6.3）；`microsoft/winget-pkgs` 提交与 NuGet（`LogRAM.Mcp`）推送本次未做（仓内清单已备、README 的 dnx 示例仍指 1.5.0，正式推送时再同步）；正在运行的 GUI 与本会话 MCP 进程仍是旧进程，重启后生效（磁盘上的本机安装已是 1.6.3）。
