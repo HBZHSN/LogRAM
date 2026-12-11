@@ -516,14 +516,14 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
 </section>
 
 <section>
-  <h2>Notepad++ 插件（npp-{v}）</h2>
+  <h2>Notepad++ 插件（v{v}，含在主 Release 中）</h2>
   <p><strong>推荐：</strong>在 Notepad++ 中打开 <strong>插件 → 插件管理（Plugins Admin）</strong>，搜索 <code>LogRAM</code> 一键安装。</p>
   <div class="table-wrap"><table>
     <thead><tr><th>压缩包</th><th>下载链接</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td>手动包 x64（推荐）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x64.zip">LogRAM.Npp-{v}-x64.zip</a></td><td>含 .NET 8 运行时，解压 <code>LogRAM.Npp</code> 至 <code>plugins/</code></td></tr>
       <tr><td>手动包 x86（32 位 NPP）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x86.zip">LogRAM.Npp-{v}-x86.zip</a></td><td>含 .NET 8 运行时</td></tr>
-      <tr><td>全部插件包与更新日志</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">GitHub Release npp-{v}</a></td><td>包含 <code>*-plugin-admin.zip</code></td></tr>
+      <tr><td>全部插件包与更新日志</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">GitHub Release v{v}</a></td><td>包含 <code>*-plugin-admin.zip</code></td></tr>
     </tbody>
   </table></div>
 </section>

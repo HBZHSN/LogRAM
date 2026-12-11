@@ -546,14 +546,14 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
 </section>
 
 <section>
-  <h2>Notepad++ Plugin (npp-{v})</h2>
+  <h2>Notepad++ Plugin (v{v}, in the main release)</h2>
   <p><strong>Recommended:</strong> Open Notepad++ → <strong>Plugins → Plugins Admin</strong> → search <code>LogRAM</code> → Install.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Archive</th><th>Download</th><th>Notes</th></tr></thead>
     <tbody>
       <tr><td>Manual x64 (Recommended)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x64.zip">LogRAM.Npp-{v}-x64.zip</a></td><td>Includes .NET 8 runtime; extract into <code>Notepad++/plugins/</code></td></tr>
       <tr><td>Manual x86 (32-bit NPP)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM.Npp-{v}-x86.zip">LogRAM.Npp-{v}-x86.zip</a></td><td>Includes .NET 8 runtime</td></tr>
-      <tr><td>All Plugin Assets &amp; Release Notes</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">GitHub Release npp-{v}</a></td><td>Includes <code>*-plugin-admin.zip</code></td></tr>
+      <tr><td>All Plugin Assets &amp; Release Notes</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/tag/{v}">GitHub Release v{v}</a></td><td>Includes <code>*-plugin-admin.zip</code></td></tr>
     </tbody>
   </table></div>
 </section>
