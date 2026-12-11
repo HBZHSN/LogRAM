@@ -235,6 +235,18 @@ $mcpExe = Join-Path $repoRoot 'LogRAM-mcp\bin\Release\net8.0\LogRAM-mcp.exe'
 if (-not (Test-Path $cliExe)) { throw "Missing CLI binary: $cliExe" }
 if (-not (Test-Path $mcpExe)) { throw "Missing MCP binary: $mcpExe" }
 
+# 版本取自本次构建的程序集，缺失时回退到唯一版本源 Directory.Build.props
+$cliDll = Join-Path $repoRoot 'LogRAM-cli\bin\Release\net8.0\LogRAM-cli.dll'
+$logRamVersion = 'unknown'
+if (Test-Path -LiteralPath $cliDll) {
+    $rawVersion = (Get-Item -LiteralPath $cliDll).VersionInfo.FileVersion
+    if ($rawVersion) { $logRamVersion = (($rawVersion.Split('.') | Select-Object -First 3) -join '.') }
+}
+if ($logRamVersion -eq 'unknown') {
+    $propsText = [IO.File]::ReadAllText((Join-Path $repoRoot 'Directory.Build.props'))
+    if ($propsText -match '<Version>([\d.]+)</Version>') { $logRamVersion = $matches[1] }
+}
+
 $rgCmd = Get-Command rg -ErrorAction SilentlyContinue
 $rgVersion = if ($rgCmd) { (& $rgCmd.Source --version | Select-Object -First 1).Trim() } else { $null }
 
@@ -250,7 +262,7 @@ $envMeta = [ordered]@{
     totalRamGiB = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
     dotnetSdk = $dotnetVer
     ripgrep = $rgVersion
-    logRamVersion = '1.5.0'
+    logRamVersion = $logRamVersion
     repeatQueries = $Repeat
     mcpCachedRuns = $McpRepeat
     ripgrepRepeatRuns = $RgRepeat

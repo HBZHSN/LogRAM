@@ -8,7 +8,10 @@ on:
       - "benchmarks/results.json"
       - "docs/images/**"
       - "LogRAM.png"
+      - "Directory.Build.props"
       - ".github/workflows/pages.yml"
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +38,18 @@ jobs:
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v5
+
+      - name: Resolve latest published release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh release list --repo "${{ github.repository }}" --exclude-pre-releases --limit 100 --json tagName --jq '[.[] | .tagName | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))] | first // empty')
+          if [ -n "$version" ]; then
+            echo "LOGRAM_RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+            echo "Site version from latest release: $version"
+          else
+            echo "::warning::No published release found; falling back to Directory.Build.props"
+          fi
 
       - name: Build static site
         env:

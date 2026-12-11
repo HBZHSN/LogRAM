@@ -158,7 +158,7 @@ def build_en_pages(ctx: dict) -> list[dict]:
             "lang": "en",
             "route": "/notepad-plus-plus/",
             "title": "Notepad++ Large Log File Plugin (Official) — LogRAM",
-            "description": "Open multi-GB .log files in Notepad++ without freezing. Official Plugins Admin 1.5.0 plugin with SIMD search, SSH remote logs & live tail.",
+            "description": f"Open multi-GB .log files in Notepad++ without freezing. Official Plugins Admin {v} plugin with SIMD search, SSH remote logs & live tail.",
             "jsonld": [
                 software_jsonld(ctx),
                 faq_jsonld([
@@ -172,7 +172,7 @@ def build_en_pages(ctx: dict) -> list[dict]:
   <h1>Open Multi-GB Log Files Inside Notepad++ Without Freezing</h1>
   <p class="lead"><strong>LogRAM for Notepad++</strong> intercepts <code>.log</code> / <code>.LOG</code> loading before Notepad++ fills its editor buffer. Notepad++ keeps your tabs, recent files, encoding menu, and theme, while LogRAM's background worker searches gigabytes in milliseconds.</p>
   <div class="cta-row">
-    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0">Download Plugin v{v} (x64 / x86)</a>
+    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">Download Plugin v{v} (x64 / x86)</a>
     <a class="btn btn-secondary" href="{href('/compare/notepad-plus-plus/')}">Compare vs Built-in Notepad++</a>
   </div>
 </section>
@@ -185,7 +185,7 @@ def build_en_pages(ctx: dict) -> list[dict]:
     <li>Search for <strong><code>LogRAM</code></strong>, check the box, and click <strong>Install</strong>.</li>
     <li>Open any <code>.log</code> or <code>.LOG</code> file normally — LogRAM automatically replaces the edit viewport with its two-pane source/results workspace.</li>
   </ol>
-  <p>Both <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a> (initial listing) and <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a> (v1.5.0 update) are merged in the official <code>nppPluginList</code>. If your current Notepad++ build has not yet synced to 1.5.0, download the self-contained ZIP from <a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0">Releases</a> (includes .NET 8 runtime).</p>
+  <p>Both <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a> (initial listing) and <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a> (v{v} update) are merged in the official <code>nppPluginList</code>. If your current Notepad++ build has not yet synced to {v}, download the self-contained ZIP from <a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">Releases</a> (includes .NET 8 runtime).</p>
   <div class="shot-grid">
     <figure><img src="{asset('images/npp-light.png')}" alt="LogRAM Notepad++ plugin light mode" /><figcaption>Notepad++ plugin (light mode): two-pane workspace and grouped toolbar.</figcaption></figure>
     <figure><img src="{asset('images/npp-dark.png')}" alt="LogRAM Notepad++ plugin dark mode" /><figcaption>Notepad++ plugin (dark mode): follows Notepad++ theme and language automatically.</figcaption></figure>
@@ -197,7 +197,7 @@ def build_en_pages(ctx: dict) -> list[dict]:
   <ul>
     <li><strong>Host stays light</strong>: In 3.06 GB validation, Notepad++'s own editor buffer held only 105 bytes (77.5 MiB working set) while LogRAM searched 21.2M lines in 45–72 ms.</li>
     <li><strong>Switch back anytime</strong>: Press <code>Ctrl+Alt+L</code> to toggle between LogRAM and the standard Notepad++ editor (remappable in Shortcut Mapper).</li>
-    <li><strong>Full 1.5.0 feature parity</strong>: Advanced Search dialog (<code>Adv</code>), result line pinning, secondary <code>Ctrl+F</code> find, UTF-8/GB2312 encoding menu sync, live tail, export, and <strong>SSH remote Linux logs</strong> (<code>Plugins → LogRAM → Open SSH log...</code>).</li>
+    <li><strong>Full {v} feature parity</strong>: Advanced Search dialog (<code>Adv</code>), result line pinning, secondary <code>Ctrl+F</code> find, UTF-8/GB2312 encoding menu sync, live tail, export, and <strong>SSH remote Linux logs</strong> (<code>Plugins → LogRAM → Open SSH log...</code>).</li>
   </ul>
 </section>
 """,
@@ -451,7 +451,7 @@ cd LogRAM
             "lang": "en",
             "route": "/docs/",
             "title": "LogRAM Docs — Shortcuts, CLI, SSH & Architecture",
-            "description": "Quick reference for LogRAM 1.5.0: keyboard shortcuts, in()/notin() search syntax, CLI flags, JSON output, SSH setup & build commands.",
+            "description": f"Quick reference for LogRAM {v}: keyboard shortcuts, in()/notin() search syntax, CLI flags, JSON output, SSH setup & build commands.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -506,8 +506,8 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
         {
             "lang": "en",
             "route": "/download/",
-            "title": "Download LogRAM 1.5.0 — Windows EXE, Plugin & MCP",
-            "description": "Download LogRAM 1.5.0 for Windows: portable x64 GUI, <2 MB build, Notepad++ Plugins Admin x64/x86 plugin, CLI & MCP server with SHA-256 hashes.",
+            "title": f"Download LogRAM {v} — Windows EXE, Plugin & MCP",
+            "description": f"Download LogRAM {v} for Windows: portable x64 GUI, <2 MB build, Notepad++ Plugins Admin x64/x86 plugin, CLI & MCP server with SHA-256 hashes.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">

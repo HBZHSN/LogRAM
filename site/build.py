@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,7 +23,20 @@ SITE_URL = os.environ.get("SITE_URL", "https://hbzhsn.github.io/LogRAM").rstrip(
 BASE_PATH = urlparse(SITE_URL).path.rstrip("/")
 GSC_VERIFICATION = os.environ.get("GSC_VERIFICATION", "").strip()
 BING_VERIFICATION = os.environ.get("BING_VERIFICATION", "").strip()
-VERSION = "1.5.0"
+
+
+def _props_version() -> str:
+    """产品版本号唯一来源：仓库根 Directory.Build.props 的 <Version>。"""
+    text = (ROOT / "Directory.Build.props").read_text(encoding="utf-8-sig")
+    match = re.search(r"<Version>([\d.]+)</Version>", text)
+    if not match:
+        raise SystemExit("未在 Directory.Build.props 中找到 <Version>。")
+    return match.group(1)
+
+
+# 官网版本号默认跟随唯一版本源；GitHub Pages 工作流将其设为最新已发布 Release，
+# 使下载链接始终指向已存在的发行资产。本地构建可用 LOGRAM_RELEASE_VERSION 覆盖。
+VERSION = os.environ.get("LOGRAM_RELEASE_VERSION", "").strip() or _props_version()
 
 
 def href(route: str) -> str:
@@ -221,7 +235,7 @@ def render_page(page: dict, en_route: str, zh_route: str) -> str:
       <li><a href="{href('/zh/compare/notepad-plus-plus/')}">LogRAM vs 原生 Notepad++</a></li>
     </ul></div>
     <div><h4>资源与源码</h4><ul>
-      <li><a href="{href('/zh/download/')}">下载 1.5.0</a></li>
+      <li><a href="{href('/zh/download/')}">下载 {VERSION}</a></li>
       <li><a href="{href('/zh/docs/')}">使用文档与 CLI</a></li>
       <li><a href="https://github.com/HBZHSN/LogRAM">GitHub 仓库</a></li>
       <li><a href="https://github.com/HBZHSN/LogRAM/releases">GitHub Releases</a></li>

@@ -128,7 +128,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
             "lang": "zh",
             "route": "/zh/notepad-plus-plus/",
             "title": "Notepad++ 大文件日志插件（官方收录）— LogRAM",
-            "description": "在 Notepad++ 中无卡顿打开数 GB .log 文件。已收录至官方 Plugins Admin（1.5.0），支持 SIMD 检索、SSH 远程日志、行号固定与实时跟随。",
+            "description": f"在 Notepad++ 中无卡顿打开数 GB .log 文件。已收录至官方 Plugins Admin（{v}），支持 SIMD 检索、SSH 远程日志、行号固定与实时跟随。",
             "jsonld": [
                 software_jsonld(ctx),
                 faq_jsonld([
@@ -142,7 +142,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
   <h1>在 Notepad++ 中无卡顿打开数 GB 日志文件</h1>
   <p class="lead"><strong>LogRAM Notepad++ 插件</strong>在宿主加载阶段自动分流 <code>.log</code> / <code>.LOG</code> 正文：继续使用 NPP 的标签、最近文件、编码菜单与深浅主题，把数 GB 索引与检索交给独立后台进程。</p>
   <div class="cta-row">
-    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0">下载插件 v{v}（x64 / x86）</a>
+    <a class="btn btn-primary" href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">下载插件 v{v}（x64 / x86）</a>
     <a class="btn btn-secondary" href="{href('/zh/compare/notepad-plus-plus/')}">对比原生 Notepad++</a>
   </div>
 </section>
@@ -155,7 +155,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
     <li>搜索 <strong><code>LogRAM</code></strong>，勾选并点击 <strong>安装（Install）</strong>。</li>
     <li>之后像往常一样打开任意 <code>.log</code> / <code>.LOG</code> 文件，工作区会自动切换为 LogRAM 上下双栏视图。</li>
   </ol>
-  <p>官方列表仓库 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a>（初始收录）与 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a>（同步 1.5.0）均已合并。若当前本机 NPP 自带的插件列表尚未同步 1.5.0，可直接从 <a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0">Releases</a> 下载免装 .NET 的自包含手动包。</p>
+  <p>官方列表仓库 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1220">PR #1220</a>（初始收录）与 <a href="https://github.com/notepad-plus-plus/nppPluginList/pull/1301">PR #1301</a>（同步 {v}）均已合并。若当前本机 NPP 自带的插件列表尚未同步 {v}，可直接从 <a href="https://github.com/HBZHSN/LogRAM/releases/tag/npp-{v}">Releases</a> 下载免装 .NET 的自包含手动包。</p>
   <div class="shot-grid">
     <figure><img src="{asset('images/npp-light.png')}" alt="LogRAM Notepad++ 插件浅色中文界面" /><figcaption>Notepad++ 插件（浅色中文界面）：上下双栏与五组工具栏。</figcaption></figure>
     <figure><img src="{asset('images/npp-dark.png')}" alt="LogRAM Notepad++ 插件深色界面" /><figcaption>Notepad++ 插件（深色界面）：自动跟随 NPP 主题与语言。</figcaption></figure>
@@ -167,7 +167,7 @@ def build_zh_pages(ctx: dict) -> list[dict]:
   <ul>
     <li><strong>宿主极低内存</strong>：3.06 GB 真实日志实测中，NPP 编辑器缓冲仅 105 字节（工作集 77.5 MiB），LogRAM 后台 45–72 ms 完成全文件检索。</li>
     <li><strong>随时切回原编辑区</strong>：按 <code>Ctrl+Alt+L</code> 在 LogRAM 与普通 NPP 编辑器间切换（可在 Shortcut Mapper 自定义）。</li>
-    <li><strong>1.5.0 全能力同步</strong>：高级搜索弹窗（<code>高级/Adv</code>）、结果行号固定、结果区 <code>Ctrl+F</code> 二次查找、UTF-8/GB2312 菜单联动、实时追加、导出与 <strong>SSH 远程 Linux 日志</strong>。</li>
+    <li><strong>{v} 全能力同步</strong>：高级搜索弹窗（<code>高级/Adv</code>）、结果行号固定、结果区 <code>Ctrl+F</code> 二次查找、UTF-8/GB2312 菜单联动、实时追加、导出与 <strong>SSH 远程 Linux 日志</strong>。</li>
   </ul>
 </section>
 """,
@@ -421,7 +421,7 @@ cd LogRAM
             "lang": "zh",
             "route": "/zh/docs/",
             "title": "LogRAM 使用文档 — 快捷键、CLI 与架构参考",
-            "description": "LogRAM 1.5.0 速查文档：GUI 与 Notepad++ 快捷键、in/notin 高级搜索语法、CLI 参数示例、性能自测命令与源码架构链接。",
+            "description": f"LogRAM {v} 速查文档：GUI 与 Notepad++ 快捷键、in/notin 高级搜索语法、CLI 参数示例、性能自测命令与源码架构链接。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -476,8 +476,8 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
         {
             "lang": "zh",
             "route": "/zh/download/",
-            "title": "下载 LogRAM 1.5.0 — 便携版、插件与 MCP",
-            "description": "下载 LogRAM 1.5.0：Windows 免安装单文件 GUI、小于 2 MB 精简版、Notepad++ 官方 Plugins Admin 插件（x64/x86）、CLI 与 MCP（附 SHA256）。",
+            "title": f"下载 LogRAM {v} — 便携版、插件与 MCP",
+            "description": f"下载 LogRAM {v}：Windows 免安装单文件 GUI、小于 2 MB 精简版、Notepad++ 官方 Plugins Admin 插件（x64/x86）、CLI 与 MCP（附 SHA256）。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
