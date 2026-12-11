@@ -4,7 +4,7 @@
 
 ## 流程
 
-1. 独立 GUI 在设置中选择 SSH 方案，NPP 在 SSH 对话框中选择，默认 Native。文档目标记录请求方案（设置值），会话另记录实际运行方案：请求 Native 且连接或打开失败时自动改用 Python 回退，该文档之后重连仍先尝试 Native，除非设置已改为 Python。底部状态栏显示实际方案，发生回退时同时注明。重连和更换编码沿用请求方案。用新方案打开可重新选择同一路径。 [SSH 使用说明](../../README.zh-CN.md#ssh-远程日志) · [适配器](../../LogRAM/SshLogDocument.cs) · [会话](../../LogRAM/SshSession.cs)
+1. 独立 GUI 在设置中选择 SSH 方案，NPP 在 SSH 对话框中选择，默认 Native。文档目标记录请求方案（设置值），会话另记录实际运行方案：请求 Native 且连接或打开失败时自动改用 Python 回退，该文档之后重连仍先尝试 Native，除非设置已改为 Python。底部状态栏显示实际方案，发生回退时同时注明。重连和更换编码沿用请求方案。用新方案打开可重新选择同一路径。 [SSH 使用说明](../GUIDE.zh-CN.md#ssh-远程日志) · [适配器](../../LogRAM/SshLogDocument.cs) · [会话](../../LogRAM/SshSession.cs)
 2. 从 OpenSSH 配置选择主机，经 `ssh -F` 以批处理模式连接，沿用主机身份、认证和跳转配置。连接启动时远端返回所需工作进程类型，客户端提供配套程序的 SHA-256。远端在 `~/.cache/logram-ssh/` 校验已有文件，仅在缺失或不匹配时接收程序。每种类型使用独立锁，上传写入同目录临时文件，校验通过后原子替换。启动前固定已校验的文件描述符，以支持不同版本同时连接。 [会话](../../LogRAM/SshSession.cs) · [部署脚本](../../LogRAM/Remote/ssh_bootstrap.sh)
 3. 用户浏览目录或输入路径。`list` 支持路径前缀，最多返回 1000 项。`open` 以登录用户权限只读打开普通文件，检查内存后建立索引。`SshLogDocument` 将元数据、页、结果和 `refresh` 状态适配到共用文档接口。 [适配器](../../LogRAM/SshLogDocument.cs) · [Python](../../LogRAM/Remote/ssh_agent.py) · [Native](../../LogRAM.SshWorker/RemoteLog.cs)
 4. 原文读取使用行号，查询和追加索引在远端执行。客户端使用返回的匹配行号跳转原文。关闭标签或退出释放该 SSH 会话和远端文件，程序缓存供后续连接复用。 [文档接口](../../LogRAM.Core/ILogDocument.cs) · [领域规则](../DOMAIN.md#规则)

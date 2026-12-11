@@ -31,7 +31,7 @@ INFO end
 dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- 'C:\path\sample.log' --any error --any warning --exclude retry --context 1 --json
 ```
 
-预期退出码为 0。JSON 的 `matchCount` 和 `returnedMatchCount` 均为 2，`lines` 包含第 1 至 5 行，仅第 2、4 行的 `isMatch` 为真。 [CLI 用法](../README.zh-CN.md#命令行) · [IS-001](impl-spec/001-local-log.md)
+预期退出码为 0。JSON 的 `matchCount` 和 `returnedMatchCount` 均为 2，`lines` 包含第 1 至 5 行，仅第 2、4 行的 `isMatch` 为真。 [CLI 用法](GUIDE.zh-CN.md#命令行) · [IS-001](impl-spec/001-local-log.md)
 
 ### AC-03 MCP 查询与缓存
 
@@ -44,14 +44,14 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- 'C:\p
 | `list_open_logs` | `{}` | 样例路径已缓存。 |
 | `close_log`，再调用 `list_open_logs` | 关闭时给 `path`，列出时给 `{}` | `closed` 为 1，列表为空，源文件哈希一致。 |
 
-安装方式与工具参数以 README 和服务契约为准。 [MCP 配置](../README.zh-CN.md#mcp-服务) · [工具契约](../LogRAM-mcp/McpServer.cs)
+安装方式与工具参数以 README 和服务契约为准。 [MCP 配置](GUIDE.zh-CN.md#mcp-服务) · [工具契约](../LogRAM-mcp/McpServer.cs)
 
 ### AC-04 SSH 远程查看
 
 1. 在独立 GUI 和 NPP 选择 Python 或 Native，在隔离 Linux 主机上准备可读的五行样例。在 SSH 入口选择测试别名，用路径前缀定位并打开。切换方案后重新打开，核对两种方案，并确认重连沿用文档的选择。方案未设置为 Python 时默认请求 Native，底部状态栏应显示实际方案（`SSH：Native`）。使 Native 在隔离主机上不可用（例如把远端缓存中的 Native 程序路径替换为非空目录）：再次打开应自动回退 Python 且状态栏显示 `SSH：Python（Native 回退）`；恢复缓存后重新打开应再优先使用 Native。设置为 Python 时不尝试 Native，状态栏仅显示 `SSH：Python`。
 2. 使用 AC-01 的查询，预期得到同样的行号和上下文，状态区显示远端可用内存与工作进程占用。开启实时后从测试主机给样例追加 `ERROR appended` 一行，预期新增第 6 行命中。
 3. 模拟断线后点击刷新，确认能重新打开并查到三个匹配行。关闭标签，确认对应连接和远端工作进程退出。
-4. 用总回传体量超过 20 MiB（例如 2300 条各约 9.5 KiB 的匹配行，并在首、中、末批各放不同二次搜索标记）的隔离样例搜索。预期首批返回约 10 MiB（超过 1000 条但未达总数）、总数 2300。搜索结果滚动条按 2300 条总数规划滑块大小和位置，首批时滑块不占满轨道；一次将滚动条拖到底部，滑块停留在轨道底部，逐批续传完成后直接显示包含 `PAGE 2300` 的最后一页，无需反复拖动。用滚轮或滚动条向下滚动，检查后续批次每批不超过约 10 MiB 并依次显示全部 2300 条，且行号连续、无重复。重新搜索回到首批后，在结果区按 `Ctrl+F` 搜索仅位于末批或横跨多批的关键词，点击「全部」，检查自动回传全部 2300 条结果并在右侧二次搜索栏展示完整命中。导出应覆盖当时已加载的结果。用超过单行 16 KiB 上限的匹配重复验证截断与分页。 [使用前提](../README.zh-CN.md#ssh-远程日志) · [IS-002](impl-spec/002-ssh-log.md)
+4. 用总回传体量超过 20 MiB（例如 2300 条各约 9.5 KiB 的匹配行，并在首、中、末批各放不同二次搜索标记）的隔离样例搜索。预期首批返回约 10 MiB（超过 1000 条但未达总数）、总数 2300。搜索结果滚动条按 2300 条总数规划滑块大小和位置，首批时滑块不占满轨道；一次将滚动条拖到底部，滑块停留在轨道底部，逐批续传完成后直接显示包含 `PAGE 2300` 的最后一页，无需反复拖动。用滚轮或滚动条向下滚动，检查后续批次每批不超过约 10 MiB 并依次显示全部 2300 条，且行号连续、无重复。重新搜索回到首批后，在结果区按 `Ctrl+F` 搜索仅位于末批或横跨多批的关键词，点击「全部」，检查自动回传全部 2300 条结果并在右侧二次搜索栏展示完整命中。导出应覆盖当时已加载的结果。用超过单行 16 KiB 上限的匹配重复验证截断与分页。 [使用前提](GUIDE.zh-CN.md#ssh-远程日志) · [IS-002](impl-spec/002-ssh-log.md)
 5. 用独立 SSH 账号或测试用的 `HOME` 确认首次创建 `~/.cache/logram-ssh/` 中对应文件，第二次连接时文件哈希和修改时间一致。替换该环境的缓存文件后重连，核对上传恢复。CLI 实际 SSH 自检使用 `sample.log` 和 `sample-other.log`，其中 `sample.log` 含 60 万行 INFO 与三行尾部样例，末行是 `ERROR last`，共两行包含 ERROR。设置 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST` 和 `LOGRAM_SSH_TEST_PATH` 指向该样例，再分别在未设置 `LOGRAM_SSH_BACKEND`（默认 Native）、`LOGRAM_SSH_BACKEND=python` 时运行 `--ssh-self-test`；把 Native 缓存程序路径替换为非空目录后，未设置环境变量的运行应报告 Python 回退并仍通过，恢复后再次报告 Native。
 
 ### AC-05 本机 MCP 查询 SSH 日志
@@ -98,6 +98,6 @@ dotnet run --project LogRAM-mcp/LogRAM-mcp.csproj -c Release --no-build -- --sel
 
 ## 界面与真实环境
 
-- 界面自检在 Windows 桌面运行。独立 GUI 使用 `--ssh-ui-self-test` 和输出目录，WinForms 查看器使用 `--ui-self-test`。覆盖工作区布局、快捷键、远程分页和关闭释放等交互，实际命令见现有说明。 [GUI 自检](../README.zh-CN.md#从源码构建) · [NPP 自检](../LogRAM.Npp/README.md#从源码构建)
+- 界面自检在 Windows 桌面运行。独立 GUI 使用 `--ssh-ui-self-test` 和输出目录，WinForms 查看器使用 `--ui-self-test`。覆盖工作区布局、快捷键、远程分页和关闭释放等交互，实际命令见现有说明。 [GUI 自检](GUIDE.zh-CN.md#从源码构建) · [NPP 自检](../LogRAM.Npp/README.md#从源码构建)
 - NPP 宿主回归使用已安装匹配插件的专用便携目录，按 x64/x86 分别执行 `scripts/test-npp.ps1`。`-AutoLog` 验证自动接管，普通模式验证打开已保存文档。脚本会调整该目录的主题、窗口位置和文件检测设置。 [原生构建](../scripts/build-npp.ps1) · [宿主验证](../LogRAM.Npp/VALIDATION.md#复验)
 - 真实 SSH 复验遵循 AC-04。实际登录、程序上传及复用、主机权限和重连在隔离 OpenSSH 环境验证。 [SSH 自检](../LogRAM/SshSelfTest.cs)
