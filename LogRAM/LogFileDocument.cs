@@ -34,6 +34,7 @@ public sealed class LogFileDocument : ILogDocument
     private readonly List<byte[]> _chunks;
     private readonly List<long> _lineStarts;
     private readonly Encoding _encoding;
+    private readonly Func<long, bool>? _canAllocate;
 
     private LogFileDocument(
         string filePath,
@@ -41,7 +42,8 @@ public sealed class LogFileDocument : ILogDocument
         LogTextEncoding encodingKind,
         Encoding encoding,
         List<byte[]> chunks,
-        List<long> lineStarts)
+        List<long> lineStarts,
+        Func<long, bool>? canAllocate)
     {
         FilePath = filePath;
         FileSize = fileSize;
@@ -49,6 +51,7 @@ public sealed class LogFileDocument : ILogDocument
         _encoding = encoding;
         _chunks = chunks;
         _lineStarts = lineStarts;
+        _canAllocate = canAllocate;
     }
 
     public string FilePath { get; }
@@ -91,8 +94,6 @@ public sealed class LogFileDocument : ILogDocument
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
         if (!File.Exists(filePath))
         {
             throw new FileNotFoundException("File does not exist.", filePath);
@@ -104,12 +105,22 @@ public sealed class LogFileDocument : ILogDocument
             throw new InvalidOperationException("The log file exceeds the available memory limit.");
         }
 
-        var encodingKind = encodingOverride ?? LogTextEncoding.Utf8;
-        var encoding = GetEncoding(encodingKind);
-        var chunks = LoadFileIntoMemory(filePath, fileInfo.Length, out var lineStarts, progress, cancellationToken);
-
-        return new LogFileDocument(filePath, fileInfo.Length, encodingKind, encoding, chunks, lineStarts);
+        using var stream = OpenReadStream(filePath);
+        return OpenFromStream(filePath, stream, fileInfo.Length, encodingOverride ?? LogTextEncoding.Utf8, cancellationToken, progress);
     }
+
+    internal static LogFileDocument OpenFromStream(string path, FileStream stream, long size, LogTextEncoding encoding,
+        CancellationToken token, IProgress<(long BytesRead, long TotalBytes)>? progress = null, Func<long, bool>? canAllocate = null)
+    {
+        token.ThrowIfCancellationRequested();
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var textEncoding = GetEncoding(encoding);
+        var chunks = LoadFileIntoMemory(stream, size, out var lineStarts, progress, token, canAllocate);
+        return new LogFileDocument(path, size, encoding, textEncoding, chunks, lineStarts, canAllocate);
+    }
+
+    private static FileStream OpenReadStream(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1024 * 1024, FileOptions.SequentialScan);
 
     private static long CalculateMaxFileSize()
     {
@@ -203,6 +214,16 @@ public sealed class LogFileDocument : ILogDocument
 
         var lineIndex = (int)Math.Clamp(lineNumber - 1, 0, _lineStarts.Count - 1);
         return DecodeLine(_lineStarts[lineIndex], GetLineEndOffset(lineIndex));
+    }
+
+    internal LogLine ReadBoundedLine(long lineNumber, int maxBytes)
+    {
+        var lineIndex = (int)(lineNumber - 1);
+        var start = _lineStarts[lineIndex];
+        var end = GetLineEndOffset(lineIndex);
+        var clipped = end - start > maxBytes;
+        var text = clipped ? DecodeLine(start, start + maxBytes, trimEnding: false) + " … [truncated]" : DecodeLine(start, end);
+        return new LogLine(lineNumber, text, start, end);
     }
 
     internal LineTextMatcher CreateLineTextMatcher(string pattern, bool caseSensitive)
@@ -305,7 +326,28 @@ public sealed class LogFileDocument : ILogDocument
             throw new InvalidOperationException("The log file exceeds the available memory limit.");
         }
 
-        AppendFileRange(oldFileSize, newFileSize);
+        using var stream = OpenReadStream(FilePath);
+        return AppendFromStream(stream, newFileSize, CancellationToken.None);
+    }
+
+    internal AppendResult AppendFromStream(FileStream stream, long newFileSize, CancellationToken token)
+    {
+        var oldFileSize = FileSize;
+        var oldLineCount = _lineStarts.Count;
+        var oldChunkCount = _chunks.Count;
+        var oldLastChunk = oldChunkCount == 0 ? null : _chunks[^1];
+        RequireMemory(_canAllocate, newFileSize - oldFileSize);
+        try
+        {
+            AppendFileRange(stream, oldFileSize, newFileSize, token);
+        }
+        catch
+        {
+            _lineStarts.RemoveRange(oldLineCount, _lineStarts.Count - oldLineCount);
+            _chunks.RemoveRange(oldChunkCount, _chunks.Count - oldChunkCount);
+            if (oldLastChunk is not null) _chunks[^1] = oldLastChunk;
+            throw;
+        }
         return new AppendResult(oldFileSize, newFileSize, oldLineCount, LineCount, IsTruncated: false);
     }
 
@@ -326,30 +368,24 @@ public sealed class LogFileDocument : ILogDocument
         return Math.Max(0, ~index - 1);
     }
 
-    private void AppendFileRange(long oldFileSize, long newFileSize)
+    private void AppendFileRange(FileStream stream, long oldFileSize, long newFileSize, CancellationToken token)
     {
         if (oldFileSize == 0)
         {
-            _lineStarts.Add(0);
+            AddLineStart(_lineStarts, 0, _canAllocate);
         }
         else if (GetByte(oldFileSize - 1) == (byte)'\n' &&
                  (_lineStarts.Count == 0 || _lineStarts[^1] != oldFileSize))
         {
-            _lineStarts.Add(oldFileSize);
+            AddLineStart(_lineStarts, oldFileSize, _canAllocate);
         }
 
-        using var stream = new FileStream(
-            FilePath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 1024 * 1024,
-            FileOptions.SequentialScan);
         stream.Seek(oldFileSize, SeekOrigin.Begin);
 
         var position = oldFileSize;
         while (position < newFileSize)
         {
+            token.ThrowIfCancellationRequested();
             var chunkIndex = (int)(position >> ChunkBits);
             var chunkOffset = (int)(position & ChunkMask);
             var readLength = (int)Math.Min(ChunkSize - chunkOffset, newFileSize - position);
@@ -357,11 +393,12 @@ public sealed class LogFileDocument : ILogDocument
             EnsureChunkCapacity(chunkIndex, chunkOffset + readLength);
             var chunk = _chunks[chunkIndex];
             ReadExactly(stream, chunk, chunkOffset, readLength);
-            IndexNewLines(chunk, chunkOffset, readLength, position, newFileSize);
+            IndexNewLines(chunk, chunkOffset, readLength, position, newFileSize, token);
 
             position += readLength;
         }
 
+        token.ThrowIfCancellationRequested();
         FileSize = newFileSize;
     }
 
@@ -379,6 +416,7 @@ public sealed class LogFileDocument : ILogDocument
         }
 
         var newCapacity = GrowChunkCapacity(chunk.Length, requiredCapacity);
+        RequireMemory(_canAllocate, newCapacity);
         Array.Resize(ref chunk, newCapacity);
         _chunks[chunkIndex] = chunk;
     }
@@ -394,12 +432,13 @@ public sealed class LogFileDocument : ILogDocument
         return capacity;
     }
 
-    private void IndexNewLines(byte[] chunk, int chunkOffset, int count, long absoluteOffset, long newFileSize)
+    private void IndexNewLines(byte[] chunk, int chunkOffset, int count, long absoluteOffset, long newFileSize, CancellationToken token)
     {
         var searchStart = chunkOffset;
         var searchEnd = chunkOffset + count;
         while (searchStart < searchEnd)
         {
+            if ((_lineStarts.Count & 0xFFFF) == 0) token.ThrowIfCancellationRequested();
             var index = Array.IndexOf(chunk, (byte)'\n', searchStart, searchEnd - searchStart);
             if (index < 0)
             {
@@ -409,7 +448,7 @@ public sealed class LogFileDocument : ILogDocument
             var nextOffset = absoluteOffset + index - chunkOffset + 1;
             if (nextOffset < newFileSize)
             {
-                _lineStarts.Add(nextOffset);
+                AddLineStart(_lineStarts, nextOffset, _canAllocate);
             }
 
             searchStart = index + 1;
@@ -645,6 +684,7 @@ public sealed class LogFileDocument : ILogDocument
         CancellationToken cancellationToken)
     {
         var lineCount = _lineStarts.Count;
+        RequireMemory(_canAllocate, 2L * lineCount);
         var includeHit = new byte[lineCount];
         var excludeHit = new byte[lineCount];
         var scannedBytes = 0L;
@@ -1182,7 +1222,8 @@ public sealed class LogFileDocument : ILogDocument
 
     private bool ShouldSearchPlainBytesInParallel()
     {
-        return FileSize >= ParallelPlainSearchThreshold && _chunks.Count > 1 && Environment.ProcessorCount > 1;
+        return FileSize >= ParallelPlainSearchThreshold && _chunks.Count > 1 && Environment.ProcessorCount > 1
+            && _canAllocate?.Invoke(16L * (LineCount + _chunks.Count)) != false;
     }
 
     private LogSearchSummary SearchPlainBytesParallel(
@@ -1193,7 +1234,7 @@ public sealed class LogFileDocument : ILogDocument
         IProgress<LogSearchProgress>? progress,
         CancellationToken cancellationToken)
     {
-        var chunkResults = new List<LogSearchResult>?[_chunks.Count];
+        var chunkResults = new List<int>?[_chunks.Count];
         var scannedBytes = 0L;
         var reportedMatches = 0L;
         var parallelOptions = new ParallelOptions
@@ -1214,7 +1255,7 @@ public sealed class LogFileDocument : ILogDocument
 
         var batch = new List<LogSearchResult>(SearchBatchSize);
         var matchCount = 0L;
-        var lastEmittedLineNumber = 0L;
+        var lastEmittedLineIndex = -1;
 
         for (var chunkIndex = 0; chunkIndex < chunkResults.Length; chunkIndex++)
         {
@@ -1226,16 +1267,16 @@ public sealed class LogFileDocument : ILogDocument
                 continue;
             }
 
-            foreach (var result in results)
+            foreach (var lineIndex in results)
             {
-                if (result.LineNumber == lastEmittedLineNumber)
+                if (lineIndex == lastEmittedLineIndex)
                 {
                     continue;
                 }
 
-                lastEmittedLineNumber = result.LineNumber;
+                lastEmittedLineIndex = lineIndex;
                 matchCount++;
-                batch.Add(result);
+                batch.Add(new LogSearchResult(lineIndex + 1L, _lineStarts[lineIndex], this));
 
                 if (batch.Count >= SearchBatchSize)
                 {
@@ -1254,7 +1295,7 @@ public sealed class LogFileDocument : ILogDocument
         return new LogSearchSummary(matchCount);
     }
 
-    private List<LogSearchResult>? SearchPlainBytesInChunk(
+    private List<int>? SearchPlainBytesInChunk(
         int chunkIndex,
         byte[] normalizedPattern,
         bool caseSensitive,
@@ -1266,7 +1307,7 @@ public sealed class LogFileDocument : ILogDocument
         var chunkBaseOffset = (long)chunkIndex << ChunkBits;
         var currentLineIndex = GetLineIndexForOffset(chunkBaseOffset);
         var lastMatchedLineIndex = -1;
-        var results = new List<LogSearchResult>();
+        var results = new List<int>();
         var maxContainedStart = chunkLength - normalizedPattern.Length;
 
         if (caseSensitive)
@@ -1418,7 +1459,7 @@ public sealed class LogFileDocument : ILogDocument
         int maxContainedStart,
         ref int currentLineIndex,
         ref int lastMatchedLineIndex,
-        List<LogSearchResult> results,
+        List<int> results,
         CancellationToken cancellationToken)
     {
         var searchOffset = 0;
@@ -1448,7 +1489,7 @@ public sealed class LogFileDocument : ILogDocument
         int maxContainedStart,
         ref int currentLineIndex,
         ref int lastMatchedLineIndex,
-        List<LogSearchResult> results,
+        List<int> results,
         CancellationToken cancellationToken)
     {
         var maxAnchorOffset = maxContainedStart + anchor.PatternOffset;
@@ -1513,7 +1554,7 @@ public sealed class LogFileDocument : ILogDocument
         long absoluteOffset,
         ref int currentLineIndex,
         ref int lastMatchedLineIndex,
-        List<LogSearchResult> results)
+        List<int> results)
     {
         while (currentLineIndex + 1 < _lineStarts.Count && _lineStarts[currentLineIndex + 1] <= absoluteOffset)
         {
@@ -1526,7 +1567,7 @@ public sealed class LogFileDocument : ILogDocument
         }
 
         lastMatchedLineIndex = currentLineIndex;
-        results.Add(new LogSearchResult(currentLineIndex + 1L, _lineStarts[currentLineIndex], this));
+        results.Add(currentLineIndex);
     }
 
     private int GetNextSearchOffset(long chunkBaseOffset, int chunkLength, int localOffset, int currentLineIndex)
@@ -1545,13 +1586,16 @@ public sealed class LogFileDocument : ILogDocument
     }
 
     private static List<byte[]> LoadFileIntoMemory(
-        string filePath,
+        FileStream stream,
         long fileSize,
         out List<long> lineStarts,
         IProgress<(long BytesRead, long TotalBytes)>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<long, bool>? canAllocate)
     {
-        lineStarts = new List<long>(EstimateLineIndexCapacity(fileSize)) { 0 };
+        var indexCapacity = EstimateLineIndexCapacity(fileSize);
+        RequireMemory(canAllocate, fileSize + (long)indexCapacity * sizeof(long));
+        lineStarts = new List<long>(indexCapacity) { 0 };
 
         if (fileSize == 0)
         {
@@ -1563,12 +1607,11 @@ public sealed class LogFileDocument : ILogDocument
         var chunks = new List<byte[]>(chunkCount);
         var loaded = 0L;
 
-        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1024 * 1024, FileOptions.SequentialScan);
-
         for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var chunkLength = (int)Math.Min(ChunkSize, fileSize - loaded);
+            RequireMemory(canAllocate, chunkLength);
             var chunk = new byte[chunkLength];
             ReadExactly(stream, chunk);
             chunks.Add(chunk);
@@ -1586,7 +1629,7 @@ public sealed class LogFileDocument : ILogDocument
                 var nextOffset = loaded + index + 1;
                 if (nextOffset < fileSize)
                 {
-                    lineStarts.Add(nextOffset);
+                    AddLineStart(lineStarts, nextOffset, canAllocate);
                 }
 
                 searchStart = index + 1;
@@ -1599,9 +1642,24 @@ public sealed class LogFileDocument : ILogDocument
             }
         }
 
-        lineStarts.TrimExcess();
+        if (canAllocate is null) lineStarts.TrimExcess();
         progress?.Report((fileSize, fileSize));
         return chunks;
+    }
+
+    private static void AddLineStart(List<long> starts, long offset, Func<long, bool>? canAllocate)
+    {
+        if (canAllocate is not null && starts.Count == starts.Capacity)
+        {
+            RequireMemory(canAllocate, Math.Max(4L, 2L * starts.Capacity) * sizeof(long));
+        }
+        starts.Add(offset);
+    }
+
+    private static void RequireMemory(Func<long, bool>? canAllocate, long bytes)
+    {
+        if (canAllocate?.Invoke(bytes) == false)
+            throw new InvalidOperationException($"Insufficient remote memory for {bytes / 1048576.0:F1} MiB (reserve 20% or 64 MiB).");
     }
 
     private static int EstimateLineIndexCapacity(long fileSize)
@@ -1668,17 +1726,17 @@ public sealed class LogFileDocument : ILogDocument
         return _chunks[(int)(offset >> ChunkBits)][(int)(offset & ChunkMask)];
     }
 
-    private string DecodeLine(long start, long next)
+    private string DecodeLine(long start, long next, bool trimEnding = true)
     {
         var contentStart = start;
         var contentEnd = next;
 
-        if (contentEnd > contentStart && GetByte(contentEnd - 1) == (byte)'\n')
+        if (trimEnding && contentEnd > contentStart && GetByte(contentEnd - 1) == (byte)'\n')
         {
             contentEnd--;
         }
 
-        if (contentEnd > contentStart && GetByte(contentEnd - 1) == (byte)'\r')
+        if (trimEnding && contentEnd > contentStart && GetByte(contentEnd - 1) == (byte)'\r')
         {
             contentEnd--;
         }
@@ -1693,6 +1751,7 @@ public sealed class LogFileDocument : ILogDocument
         {
             return string.Empty;
         }
+        if (length >= 1024 * 1024) RequireMemory(_canAllocate, 5L * length);
 
         var chunkIndex = (int)(contentStart >> ChunkBits);
         var chunkOffset = (int)(contentStart & ChunkMask);

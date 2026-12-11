@@ -31,7 +31,7 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
 
     internal static async Task<SshLogDocument> OpenAsync(SshTarget target, LogTextEncoding encoding, CancellationToken token = default)
     {
-        var session = await SshSession.ConnectAsync(target.ConfigPath, target.Host, token).ConfigureAwait(false);
+        var session = await SshSession.ConnectAsync(target.ConfigPath, target.Host, token, target.Backend).ConfigureAwait(false);
         var document = new SshLogDocument(target, session);
         try
         {

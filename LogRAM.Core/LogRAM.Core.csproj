@@ -22,10 +22,16 @@
     <Compile Include="../LogRAM/CliRunner.cs" Link="CliRunner.cs" />
     <Compile Include="../LogRAM/SshSelfTest.cs" Link="SshSelfTest.cs" />
     <EmbeddedResource Include="../LogRAM/Remote/ssh_agent.py" LogicalName="LogRAM.ssh_agent.py" />
+    <EmbeddedResource Include="../LogRAM/Remote/ssh_bootstrap.sh" LogicalName="LogRAM.ssh_bootstrap.sh" />
+    <EmbeddedResource Include="../artifacts/ssh-worker/logram-ssh-linux-x64" LogicalName="LogRAM.logram-ssh-linux-x64"
+      Condition="'$(IncludeSshWorkerPayloads)' != 'false' And Exists('../artifacts/ssh-worker/logram-ssh-linux-x64')" />
+    <EmbeddedResource Include="../artifacts/ssh-worker/logram-ssh-linux-arm64" LogicalName="LogRAM.logram-ssh-linux-arm64"
+      Condition="'$(IncludeSshWorkerPayloads)' != 'false' And Exists('../artifacts/ssh-worker/logram-ssh-linux-arm64')" />
     <InternalsVisibleTo Include="LogRAM" />
     <InternalsVisibleTo Include="LogRAM-cli" />
     <InternalsVisibleTo Include="LogRAM-mcp" />
     <InternalsVisibleTo Include="LogRAM.Npp.Viewer" />
+    <InternalsVisibleTo Include="LogRAM.SshWorker" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
 </Project>

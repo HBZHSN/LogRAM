@@ -24,6 +24,7 @@ public sealed class LocalizedStrings
     public string SshButtonTip => T("通过 SSH 在远程主机浏览和搜索日志", "Browse and search logs on a remote host over SSH");
     public string SshOpen => T("打开远程日志", "Open remote log");
     public string SshHost => T("SSH 主机", "SSH host");
+    public string SshBackendLabel => T("SSH 方案", "SSH backend");
     public string SshBrowse => T("连接 / 浏览", "Connect / Browse");
     public string SshParent => T("上级目录", "Parent directory");
     public string SshHint => T(
@@ -35,7 +36,8 @@ public sealed class LocalizedStrings
     public string SshLoadingAllResults => T("正在回传全部搜索结果…", "Loading all search results…");
     public string SshSearchChanged => T("远程日志的匹配结果已变化，请刷新后重新搜索。", "Remote matches changed. Refresh the log and search again.");
     public string SshInvalidHost => T("请输入有效的 SSH 主机名。", "Enter a valid SSH host.");
-    public string SshConnectionFailed(string error) => T("SSH 连接失败，请检查主机指纹、密钥/ssh-agent 和远程 Python 3。\n", "SSH connection failed. Check the host key, key/ssh-agent authentication and remote Python 3.\n") + error;
+    public string SshConnectionFailed(string error) => T("SSH 连接失败，请检查主机指纹、密钥/ssh-agent 和远程工作进程。\n", "SSH connection failed. Check the host key, key/ssh-agent authentication and remote worker.\n") + error;
+    public string SshWorkerMissing(string name) => T($"此构建缺少 SSH 工作进程 {name}。", $"This build is missing the SSH worker {name}.");
     public string SshResultCount(long total, int returned) => _en
         ? $"Shown: {returned:n0} / Matches: {total:n0}"
         : $"已回传 {returned:n0} / 命中 {total:n0}";

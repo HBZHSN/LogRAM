@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -9,7 +12,9 @@ using System.Threading.Tasks;
 
 namespace LogRAM;
 
-internal sealed record SshTarget(string ConfigPath, string Host, string Path)
+public enum SshBackend { Python, Native }
+
+internal sealed record SshTarget(string ConfigPath, string Host, string Path, SshBackend Backend = SshBackend.Python)
 {
     public string DisplayPath => $"ssh://{Host}{(Path.StartsWith('/') ? "" : "/")}{Path}";
 
@@ -40,6 +45,12 @@ internal sealed class SshSession : IDisposable
 {
     internal const string Bootstrap = "import base64,sys;exec(compile(base64.b64decode(sys.stdin.buffer.readline()),'<logram-ssh>','exec'))";
     internal static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly ConcurrentDictionary<string, string> WorkerHashes = new();
+    private static readonly Lazy<string> DeploymentCommand = new(() =>
+    {
+        using var reader = new StreamReader(OpenResource("LogRAM.ssh_bootstrap.sh"));
+        return "exec sh -c '" + reader.ReadToEnd().ReplaceLineEndings("\n").Replace("'", "'\\''") + "' logram ";
+    });
     private readonly Process _process;
     private readonly SemaphoreSlim _requests = new(1, 1);
     private readonly SemaphoreSlim _writes = new(1, 1);
@@ -59,6 +70,7 @@ internal sealed class SshSession : IDisposable
         }
     }
     internal SshMemoryStatus? MemoryStatus { get; private set; }
+    internal bool UploadedWorker { get; private set; }
 
     internal async Task RefreshMemoryStatusAsync()
     {
@@ -90,7 +102,8 @@ internal sealed class SshSession : IDisposable
         _process.BeginErrorReadLine();
     }
 
-    internal static Task<SshSession> ConnectAsync(string configPath, string host, CancellationToken token)
+    internal static Task<SshSession> ConnectAsync(string configPath, string host, CancellationToken token,
+        SshBackend backend = SshBackend.Python)
     {
         if (string.IsNullOrWhiteSpace(host) || host.StartsWith('-') || host.IndexOfAny([' ', '\t', '\r', '\n', '\0']) >= 0)
             throw new ArgumentException(Loc.S.SshInvalidHost);
@@ -98,24 +111,29 @@ internal sealed class SshSession : IDisposable
         foreach (var argument in new[] { "-T", "-F", System.IO.Path.GetFullPath(configPath),
                      "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
                      "-o", "ServerAliveCountMax=2", "--", host,
-                     $"exec python3 -u -c \"{Bootstrap}\"" })
+                     DeploymentCommand.Value + (backend == SshBackend.Native ? "native" : "python") })
             startInfo.ArgumentList.Add(argument);
-        return StartAsync(startInfo, token);
+        return StartAsync(startInfo, token, backend);
     }
 
-    internal static async Task<SshSession> StartAsync(ProcessStartInfo startInfo, CancellationToken token)
+    internal static async Task<SshSession> StartAsync(ProcessStartInfo startInfo, CancellationToken token, SshBackend? deployment = null)
     {
         var session = new SshSession(startInfo);
         try
         {
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(token, session._closed.Token);
             startup.CancelAfter(TimeSpan.FromSeconds(25));
-            using var script = typeof(SshSession).Assembly.GetManifestResourceStream("LogRAM.ssh_agent.py")
-                ?? throw new InvalidOperationException("Missing SSH worker resource.");
-            using var bytes = new MemoryStream();
-            await script.CopyToAsync(bytes, startup.Token).ConfigureAwait(false);
-            await session._process.StandardInput.WriteLineAsync(Convert.ToBase64String(bytes.ToArray()).AsMemory(), startup.Token).ConfigureAwait(false);
-            await session._process.StandardInput.FlushAsync(startup.Token).ConfigureAwait(false);
+            if (deployment is { } backend)
+            {
+                await session.DeployWorkerAsync(backend, startup).ConfigureAwait(false);
+            }
+            else
+            {
+                using var script = OpenResource("LogRAM.ssh_agent.py");
+                using var bytes = new MemoryStream();
+                await script.CopyToAsync(bytes, startup.Token).ConfigureAwait(false);
+                await session.WriteStartupLineAsync(Convert.ToBase64String(bytes.ToArray()), startup.Token).ConfigureAwait(false);
+            }
             var hello = await session.ReadAsync(startup.Token).ConfigureAwait(false);
             if (!hello.TryGetProperty("ready", out var ready) || ready.GetInt32() != 1)
                 throw new IOException("Unsupported SSH worker response.");
@@ -127,6 +145,52 @@ internal sealed class SshSession : IDisposable
             if (token.IsCancellationRequested) throw new OperationCanceledException(token);
             throw new IOException(Loc.S.SshConnectionFailed(session.ErrorText(ex.Message)), ex);
         }
+    }
+
+    private async Task DeployWorkerAsync(SshBackend backend, CancellationTokenSource startup)
+    {
+        var token = startup.Token;
+        var worker = await ReadLineAsync(token).ConfigureAwait(false);
+        var resource = (backend, worker) switch
+        {
+            (SshBackend.Python, "python") => "LogRAM.ssh_agent.py",
+            (SshBackend.Native, "linux-x64" or "linux-arm64") => "LogRAM.logram-ssh-" + worker,
+            _ => throw new IOException("Unsupported SSH worker platform.")
+        };
+        var hash = WorkerHashes.GetOrAdd(resource, name =>
+        {
+            using var payload = OpenResource(name);
+            return Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+        });
+        await WriteStartupLineAsync(hash, token).ConfigureAwait(false);
+        switch (await ReadLineAsync(token).ConfigureAwait(false))
+        {
+            case "cached":
+                return;
+            case "upload":
+                startup.CancelAfter(TimeSpan.FromMinutes(2));
+                using (var payload = OpenResource(resource))
+                {
+                    await WriteStartupLineAsync(payload.Length.ToString(CultureInfo.InvariantCulture), token).ConfigureAwait(false);
+                    var input = _process.StandardInput.BaseStream;
+                    await payload.CopyToAsync(input, token).ConfigureAwait(false);
+                    await input.FlushAsync(token).ConfigureAwait(false);
+                }
+                UploadedWorker = true;
+                return;
+            default:
+                throw new IOException("Unsupported SSH worker deployment response.");
+        }
+    }
+
+    private static Stream OpenResource(string name) =>
+        typeof(SshSession).Assembly.GetManifestResourceStream(name)
+        ?? throw new IOException(Loc.S.SshWorkerMissing(name));
+
+    private async Task WriteStartupLineAsync(string value, CancellationToken token)
+    {
+        await _process.StandardInput.WriteAsync((value + "\n").AsMemory(), token).ConfigureAwait(false);
+        await _process.StandardInput.FlushAsync(token).ConfigureAwait(false);
     }
 
     internal async Task<JsonElement> RequestAsync(string operation, object arguments, CancellationToken token = default,
@@ -182,14 +246,19 @@ internal sealed class SshSession : IDisposable
 
     private async Task<JsonElement> ReadAsync(CancellationToken token)
     {
+        using var document = JsonDocument.Parse(await ReadLineAsync(token).ConfigureAwait(false));
+        return document.RootElement.Clone();
+    }
+
+    private async Task<string> ReadLineAsync(CancellationToken token)
+    {
         var line = await _process.StandardOutput.ReadLineAsync(token).ConfigureAwait(false);
         if (line is null)
         {
             await _process.WaitForExitAsync(token).ConfigureAwait(false);
             throw new EndOfStreamException(ErrorText("SSH connection closed."));
         }
-        using var document = JsonDocument.Parse(line);
-        return document.RootElement.Clone();
+        return line;
     }
 
     private async Task CancelAsync(long id)

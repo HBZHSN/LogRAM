@@ -114,13 +114,16 @@ internal static class SshSelfTest
             Check((await local.ReadPageAsync(2, 1, default)).Lines[0].Text == "ERROR first", "local document adapter regression");
             if (Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_CONFIG") is { } liveConfig)
             {
-                var target = new SshTarget(liveConfig, Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_HOST")!, Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_PATH")!);
-                using (var browseSession = await SshSession.ConnectAsync(liveConfig, target.Host, default))
+                var target = new SshTarget(liveConfig, Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_HOST")!,
+                    Environment.GetEnvironmentVariable("LOGRAM_SSH_TEST_PATH")!, SshConfig.BackendFromEnvironment);
+                using (var browseSession = await SshSession.ConnectAsync(liveConfig, target.Host, default, target.Backend))
                 {
                     var prefixPath = target.Path[..target.Path.LastIndexOf('/')] + "/sam";
                     var entries = (await browseSession.RequestAsync("list", new { path = prefixPath, filter = true })).GetProperty("entries");
                     Check(entries.GetArrayLength() == 2 && entries.EnumerateArray().All(entry => entry.GetProperty("name").GetString()!.StartsWith("sam", StringComparison.Ordinal)), "real SSH prefix filtering");
                 }
+                using (var cachedSession = await SshSession.ConnectAsync(liveConfig, target.Host, default, target.Backend))
+                    Check(!cachedSession.UploadedWorker, "real SSH reuses a worker with the same SHA-256");
                 using var live = await SshLogDocument.OpenAsync(target, LogTextEncoding.Utf8);
                 await live.RefreshMemoryStatusAsync();
                 Check(live.MemoryStatus is { ProcessBytes: > 0, AvailableBytes: >= 0 }, "real Linux memory statistics");
@@ -133,7 +136,7 @@ internal static class SshSelfTest
                 var linuxNext = await live.LoadNextSearchPageAsync(default);
                 Check(linuxSummary.MatchCount > matches.Count && matches.Count > 1000 && linuxNext.Count > 1000 &&
                       linuxNext[0].LineNumber > matches[^1].LineNumber, "real SSH search continuation");
-                Console.WriteLine("PASS: real OpenSSH connection, remote Linux Python worker, metadata, paging and continued search.");
+                Console.WriteLine($"PASS: real OpenSSH connection, {target.Backend} worker cache, metadata, paging and continued search.");
             }
             Console.WriteLine("PASS: SSH config, worker bootstrap, listing, paging, search, live refresh, limits, cancellation, error recovery and local document regression.");
             return 0;
