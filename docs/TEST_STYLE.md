@@ -47,10 +47,11 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- 'C:\p
 
 ### AC-04 SSH 远程查看
 
-1. 在独立 GUI 和 NPP 各验一遍，每轮开始时在隔离 Linux 主机上准备可读的五行样例。在 SSH 入口选择测试别名，用路径前缀定位并打开。
+1. 在独立 GUI 和 NPP 选择 Python 或 Native，在隔离 Linux 主机上准备可读的五行样例。在 SSH 入口选择测试别名，用路径前缀定位并打开。切换方案后重新打开，核对两种方案，并确认重连沿用文档的选择。
 2. 使用 AC-01 的查询，预期得到同样的行号和上下文，状态区显示远端可用内存与工作进程占用。开启实时后从测试主机给样例追加 `ERROR appended` 一行，预期新增第 6 行命中。
 3. 模拟断线后点击刷新，确认能重新打开并查到三个匹配行。关闭标签，确认对应连接和远端工作进程退出。
 4. 用总回传体量超过 20 MiB（例如 2300 条各约 9.5 KiB 的匹配行，并在首、中、末批各放不同二次搜索标记）的隔离样例搜索。预期首批返回约 10 MiB（超过 1000 条但未达总数）、总数 2300。用滚轮或滚动条向下滚动，检查后续批次每批不超过约 10 MiB 并依次显示全部 2300 条，且行号连续、无重复。重新搜索回到首批后，在结果区按 `Ctrl+F` 搜索仅位于末批或横跨多批的关键词，点击「全部」，检查自动回传全部 2300 条结果并在右侧二次搜索栏展示完整命中。导出应覆盖当时已加载的结果。用超过单行 16 KiB 上限的匹配重复验证截断与分页。 [使用前提](../README.zh-CN.md#ssh-远程日志) · [IS-002](impl-spec/002-ssh-log.md)
+5. 用独立 SSH 账号或测试用的 `HOME` 确认首次创建 `~/.cache/logram-ssh/` 中对应文件，第二次连接时文件哈希和修改时间一致。替换该环境的缓存文件后重连，核对上传恢复。CLI 实际 SSH 自检使用 `sample.log` 和 `sample-other.log`，其中 `sample.log` 含 60 万行 INFO 与三行尾部样例，末行是 `ERROR last`，共两行包含 ERROR。设置 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST` 和 `LOGRAM_SSH_TEST_PATH` 指向该样例，再分别以 `LOGRAM_SSH_BACKEND=python` 和 `native` 运行 `--ssh-self-test`。
 
 ### AC-05 本机 MCP 查询 SSH 日志
 
@@ -65,12 +66,23 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- 'C:\p
    ERROR id=42 code=500
    ```
 
-2. 给 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST`、`LOGRAM_SSH_TEST_PATH` 分别设置隔离配置文件、测试别名和 Linux 文件的绝对路径。执行 `dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test`。
+2. 给 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST`、`LOGRAM_SSH_TEST_PATH` 分别设置隔离配置文件、测试别名和 Linux 文件的绝对路径。分别以 `LOGRAM_SSH_BACKEND=python` 和 `native` 执行 `dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test`。
 3. 自检调用 `search_log` 搜索第 2 至 5 行，检查过滤后总数为 2、返回第 2 行且附带第 1、3 行上下文。随后用 `read_log` 读第 4 行，检查复用连接。断开会话后再次读应重连。用 `list_open_logs` 和 `close_log` 确认关闭前可见、关闭后释放。 [调用示例](../LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
+
+## 构建 Native SSH 工作进程
+
+在 Linux x64 或 arm64 构建机上准备 .NET 8 SDK、Clang、链接器和 zlib 开发包。使用与目标主机兼容的 glibc 构建，各执行所需的目标架构。 [Native AOT 编译要求](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)
+
+```sh
+sh scripts/build-ssh-worker.sh linux-x64
+sh scripts/build-ssh-worker.sh linux-arm64
+```
+
+工作进程输出到 `artifacts/ssh-worker/`。Windows 构建前将生成的文件放在同一检出目录的该路径下，`LogRAM.Core` 会将它们嵌入 GUI、Notepad++ 查看器和 MCP 构建。只需要 Python 的构建可直接使用 `dotnet build`。Linux 工作进程不依赖远端 .NET 或 Python，缓存目录需允许执行。
 
 ## 已有自检命令
 
-目标框架为 Windows .NET 8。解决方案构建采用能读取 `LogRAM.slnx` 的 SDK，本机协议自检需要 Python。默认本机自检使用临时样例。`LOGRAM_SSH_TEST_CONFIG` 未设置时，CLI 的 SSH 自检在本机启动工作进程并验证协议。
+桌面目标为 Windows .NET 8，共用引擎和 Native 工作进程目标为跨平台 .NET 8。解决方案构建采用能读取 `LogRAM.slnx` 的 SDK，本机协议自检需要 Python。默认本机自检使用临时样例。`LOGRAM_SSH_TEST_CONFIG` 未设置时，CLI 的 SSH 自检在本机启动 Python 工作进程并验证协议。
 
 ```powershell
 dotnet build LogRAM.slnx -c Release -p:Platform=x64
@@ -86,4 +98,4 @@ dotnet run --project LogRAM-mcp/LogRAM-mcp.csproj -c Release --no-build -- --sel
 
 - 界面自检在 Windows 桌面运行。独立 GUI 使用 `--ssh-ui-self-test` 和输出目录，WinForms 查看器使用 `--ui-self-test`。覆盖工作区布局、快捷键、远程分页和关闭释放等交互，实际命令见现有说明。 [GUI 自检](../README.zh-CN.md#从源码构建) · [NPP 自检](../LogRAM.Npp/README.md#从源码构建)
 - NPP 宿主回归使用已安装匹配插件的专用便携目录，按 x64/x86 分别执行 `scripts/test-npp.ps1`。`-AutoLog` 验证自动接管，普通模式验证打开已保存文档。脚本会调整该目录的主题、窗口位置和文件检测设置。 [原生构建](../scripts/build-npp.ps1) · [宿主验证](../LogRAM.Npp/VALIDATION.md#复验)
-- 真实 SSH 复验遵循 AC-04。本机协议测试证明 Python 工作进程与适配层的交互，实际登录、主机权限和重连需在隔离 OpenSSH 环境验证。 [SSH 自检](../LogRAM/SshSelfTest.cs)
+- 真实 SSH 复验遵循 AC-04。实际登录、程序上传及复用、主机权限和重连在隔离 OpenSSH 环境验证。 [SSH 自检](../LogRAM/SshSelfTest.cs)

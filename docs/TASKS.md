@@ -178,3 +178,32 @@
 | `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --ui-self-test` | 查看器现有交互回归通过。 |
 
 待验证项包括实体鼠标、系统剪贴板和真实 OpenSSH。当前提交用于独立 GUI，本机安装版尚未更新。
+
+### T-009
+
+2026-12-11 增加 SSH Python 和 Native 方案。默认 Python，独立 GUI 在设置中选择，Notepad++ 在 SSH 对话框选择，MCP 可用 `LOGRAM_SSH_BACKEND=native`。Native 复用本地日志引擎。Python 改为 16 MiB 读取块、单遍索引、ASCII 字节匹配及最多四进程搜索。两种方案按 SHA-256 复用远端缓存。 [用户需求](INTAKE.md#2026-12-11-ssh-方案) · [实现规格](impl-spec/002-ssh-log.md) · [使用说明](../README.zh-CN.md#ssh-远程日志)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`、Python 3.14.3、Notepad++ 8.9.8.1 x64/x86 专用便携目录，以及 WSL2 Ubuntu 24.04 隔离 OpenSSH 9.6p1、Python 3.12.3、.NET SDK 8.0.422 和 Clang 18。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64 --no-restore` | 6 个项目通过，0 错误、0 警告。 |
+| `python -B scripts/test_ssh_agent.py` | Windows 14 项通过，跳过 Linux 多进程项。Linux 15 项通过，含单遍读取、Unicode/GBK、分页和实际子进程搜索。 |
+| `sh scripts/build-ssh-worker.sh linux-x64` 与 `linux-arm64` | 生成对应架构的 ELF，两个二进制的最高 glibc 符号版本为 2.34。arm64 在 QEMU 复验启动、内存状态、GBK、正则和增量读取。 |
+| Windows CLI `--ssh-self-test` 和 MCP `--self-test` | 分别选 Python、Native，经真实 OpenSSH 验证路径前缀、60 万行样例的查询与续页、MCP 上下文、缓存重连和关闭。 |
+| 隔离 OpenSSH 程序缓存 | 并发两次连接时恰有一次上传，后续连接核对原文件 inode、修改时间和 SHA-256。两种方案均能修复损坏缓存，错误上传保留原文件。另验证 Native GBK 搜索、追加原末行与轮转识别。 |
+| WPF `--ssh-ui-self-test`、NPP 查看器 `--self-test` 和 `--ui-self-test` | 通过。核对两个方案可选、Python 默认，以及设置控件渲染。 |
+| `scripts/test-npp.ps1 -NotepadDirectory <便携目录> -AutoLog` | x64 浅色、x86 深色通过原生宿主加载、编码、查询、追加、导出、重启与关闭。 |
+| `dotnet publish LogRAM/LogRAM.csproj -c Release -r win-x64 --self-contained true`（单文件参数） | 生成含两种架构工作进程的独立 Windows x64 便携包，Native 真实 SSH 自检和 WPF 界面自检均通过。 |
+| `python -B site/build.py` | 生成 22 个页面并通过构建校验。 |
+
+同一台 Intel Core Ultra 7 270K Plus 的 WSL2 Linux 上使用同一份 514.7 MiB 合成 ASCII 日志。文件系统缓存已预热，各方案精确命中 183 行。搜索耗时为 8 次重复查询中的后 6 次中位数，测量工作进程 stdio 请求往返。
+
+| 运行方式 | 打开 | 暖态明文搜索 |
+| --- | ---: | ---: |
+| 改动前 Python | 1418.7 ms | 2868.6 ms |
+| 改动后 Python | 635.3 ms | 219.8 ms |
+| Native AOT | 401.6 ms | 60.6 ms |
+| 同引擎 .NET JIT 对照 | 343.9 ms | 59.2 ms |
+
+待验证项为真实 Linux arm64 主机上的 SSH 联调，以及其他 CPU、编码和匹配密度的性能。当前交付为本机便携包。

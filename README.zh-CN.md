@@ -40,7 +40,7 @@
 
 - **为数 GB 日志的「反复交互排查」而生**：文件载入内存并建立行索引后，后续每一次关键词、正则或包含/排除组合搜索都在内存中借助 SIMD 与多核并行完成，通常在数十毫秒内返回，无需反复读盘。
 - **深度融入 Notepad++ 且不拖垮宿主内存**：打开 `.log` / `.LOG` 时在宿主加载阶段自动分流，NPP 编辑器仅保留极短的只读提示（3 GB 实测中 NPP 工作集仅 77.5 MiB），正文与检索完全交给独立后台进程。
-- **零部署通过 SSH 浏览远程 Linux 大日志**：直接复用 `%USERPROFILE%\.ssh\config` 与系统 `ssh.exe`，将只读 Python 3.7+ 工作进程送入远端内存执行索引与搜索——不下载整份数 GB 日志、不装服务端、受 Linux 与 cgroup 内存预算保护。
+- **通过 SSH 浏览远程 Linux 大日志**。复用 `%USERPROFILE%\.ssh\config` 与系统 `ssh.exe`，可选 Python 3.7+ 或复用本地搜索引擎的 Native 工作进程。索引与搜索均在远端执行，受 Linux 与 cgroup 内存预算保护。
 - **人机共用同一引擎**：桌面 GUI、Notepad++、终端 CLI 与 AI Agent（MCP）共用相同的多条件搜索与编码处理逻辑。
 - **坦诚的架构取舍**：本地模式会完整驻留内存并建立行索引，用内存换取多次查询的极致响应；如果机器可用内存紧张或只需要一次性命令行扫描，`ripgrep` 或基于磁盘索引的 `klogg` 可能更合适。
 
@@ -70,7 +70,7 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release -- --benchmark 'C:\
 
 | 工具 | 平台 | 存储模型 | 数 GB 反复搜索速度 | Notepad++ 插件 | SSH 远程（免下载） | 实时跟随 | MCP 服务 | 编辑能力 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **LogRAM** | Windows | 本地全内存 / SSH 远端索引 | 极快（内存 + SIMD + 多核） | 支持（官方列表） | 支持（零部署 Python） | 支持 | 支持（内存缓存） | 只读 |
+| **LogRAM** | Windows | 本地与 Native SSH 全内存 / Python SSH 远端索引 | 极快（内存 + SIMD + 多核） | 支持（官方列表） | 支持（Python 或 Native） | 支持 | 支持（内存缓存） | 只读 |
 | **klogg / glogg** | Win / macOS / Linux | 磁盘索引 | 较快（受磁盘/页缓存约束） | 不支持 | 不支持 | 支持 | 不支持 | 只读 |
 | **LogExpert** | Windows | 磁盘缓冲 | 数 GB 文件一般 | 不支持 | 需第三方插件/SFTP | 支持 | 不支持 | 只读 |
 | **Notepad++ 原生** | Windows | 完整编辑缓冲区 | 数 GB 易卡死或内存溢出 | 宿主自身 | NppFTP（需下载文件） | 监控模式 | 不支持 | 完整编辑 |
@@ -193,17 +193,19 @@ in(error,warning);notin(retry,ignored)
 
 ## SSH 远程日志
 
-1. 本机需要系统 OpenSSH 客户端（`ssh.exe`），远程 Linux 需要 Python 3.7 或更高版本。
+1. 本机需要系统 OpenSSH 客户端（`ssh.exe`）。独立 GUI 在「设置 → SSH 方案」选择，Notepad++ 在 SSH 对话框内选择。默认 **Python**，远端需 Python 3.7+。**Native** 需要客户端包含与远端 Linux 架构和 glibc 兼容的工作进程。
 2. 在 `%USERPROFILE%\.ssh\config` 配置主机。程序使用系统 `ssh.exe -F`，沿用端口、用户、IdentityFile、ProxyJump / ProxyCommand 等配置；主机列表也读取 `Include` 文件中的明确别名，可手动输入主机。
 3. 先在终端执行 `ssh 主机别名`，核对主机指纹，并配置密钥或 ssh-agent 登录。GUI 使用非交互认证，不弹出密码或密钥口令输入框。
 4. 点击独立 GUI 顶部 **SSH**，或在 Notepad++ 插件中点击工具栏 **SSH** / **Plugins → LogRAM → Open SSH log...**，选择主机，点击“连接 / 浏览”。连接后路径框支持实时前缀筛选（例如输入 `/var/log/a` 会在停止输入 250 ms 后列出 `/var/log/` 下以 `a` 开头的项）；也可以直接输入完整路径，`~` 表示远程用户主目录。
 5. 远程日志与本地日志可同时保留在不同标签页，支持 UTF-8 / GBK、翻页、行号跳转、文本 / 正则 / 高级搜索、刷新和实时追加。断线后点击“刷新”重连；关闭标签页释放远程文件和 SSH 进程。
 
-程序经 SSH 将一个内置 Python 只读处理程序传到远程内存运行，无需部署服务、安装 .NET 或开放额外端口。文件和行索引都留在远程，搜索也在远程完成；不会通过 SFTP / SCP 下载完整日志，也不会在本机保存日志缓存。
+选定方案的程序缓存于远端登录用户的 `~/.cache/logram-ssh/`。每次连接先查验 SHA-256，仅在文件缺失或哈希变化时上传。远端需要可写的缓存目录和 `flock`、`sha256sum` 等 Linux 工具。文件、行索引和搜索留在远端，本机接收浏览页和匹配结果。
 
-远程文件打开前会使用固定缓冲区预检行数和最长行，保留当前可用内存的 **20% 或 64 MiB（取较大值）**，同时受 Linux 可用内存与 cgroup v1/v2 容器剩余额度约束。无法读取内存或预算不足时拒绝打开并提示原因，失败时保留原有有效索引。底部状态栏统一居中显示“剩余内存 · 当前占用”。远程标签显示远端主机可用内存与工作进程实际物理内存，空闲时每 2 秒刷新，断连时显示不可用。
+Python 单遍读取建立行索引，符合条件的查询使用 ASCII 字节匹配和多进程搜索。Native 将正文载入远端内存，沿用本地的行索引、SIMD 和多核搜索。两种方案都按 Linux 与 cgroup v1/v2 可用内存保留 **20% 或 64 MiB（取较大值）**。远程标签显示远端可用内存与工作进程占用，空闲时每 2 秒刷新，断连时显示不可用。
 
-搜索显示全部命中数，向下滚动到已加载结果的末尾附近会自动加载下一批。每批最多约 **10 MiB**，单行最多 **16 KiB** 并标记截断。在搜索结果区 `Ctrl+F` 二次搜索并点击「全部」时，若仍有未回传的远程结果，会自动按每批不超过约 10 MiB 连续回传全部结果（支持取消）后再完整筛选展示。导出包含已加载的结果。目录列表最多 1000 项，远程正则使用 Python `re`（每行限时 2 秒）。
+搜索显示全部命中数，向下滚动到已加载结果的末尾附近会自动加载下一批。每批最多约 **10 MiB**，单行最多 **16 KiB** 并标记截断。在搜索结果区 `Ctrl+F` 二次搜索并点击「全部」时，若仍有未回传的远程结果，会逐批回传全部结果（支持取消）后再筛选。导出包含已加载的结果。目录列表最多 1000 项。Python 使用 `re` 正则，Native 使用 .NET 正则，两者每行限时 2 秒。
+
+源码构建的 Native SSH 需要先编译目标 Linux 工作进程。 [构建步骤](docs/TEST_STYLE.md#构建-native-ssh-工作进程)
 
 ## 命令行
 
@@ -221,7 +223,7 @@ LogRAM-cli.exe app.log timeout --start-line 100000 --end-line 200000 --count-onl
 
 ## MCP 服务
 
-`LogRAM-mcp` 是供 AI 客户端（Claude Desktop、Codex、Cursor、VS Code 等）使用的 stdio MCP 服务。本地日志首次查询时加载到内存并复用。读取 Linux 日志时，可将 `ssh://主机别名/var/log/app.log` 作为 `path` 传给本机 MCP。它沿用本机 OpenSSH 配置，通过远端临时 Python 工作进程搜索和按行读取。 [SSH 用法与回传限制](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
+`LogRAM-mcp` 是供 AI 客户端（Claude Desktop、Codex、Cursor、VS Code 等）使用的 stdio MCP 服务。本地日志首次查询时加载到内存并复用。读取 Linux 日志时，可将 `ssh://主机别名/var/log/app.log` 作为 `path` 传给本机 MCP。MCP 沿用本机 OpenSSH 配置并默认使用 Python。在 MCP 进程环境设置 `LOGRAM_SSH_BACKEND=native` 可选用 Native。 [SSH 用法与回传限制](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 提供以下只读工具：
 
@@ -277,7 +279,7 @@ dotnet publish LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:PublishProfile=win-x64
 将 `LogRAM-mcp.exe` 接入 Claude、Codex、Cursor 等 MCP 客户端：先调用 `search_log` 返回少量精准匹配与上下文，再用 `read_log` 按行号精读局部内容，分析完成后调用 `close_log` 释放内存。
 
 ### 如何通过 SSH 查看远程 Linux 大日志而不把整份文件下载到本地？
-在独立 GUI 或 Notepad++ 插件中点击 **SSH**，从 `%USERPROFILE%\.ssh\config` 选择主机并打开远程路径。LogRAM 会在远端内存运行只读 Python 3.7+ 工作进程，索引、翻页、检索和实时追加均在远端执行，不下载整份日志。
+在独立 GUI 或 Notepad++ 插件中点击 **SSH**，从 `%USERPROFILE%\.ssh\config` 选择主机并打开远程路径。所选的 Python 或 Native 工作进程负责远端索引、翻页、检索和实时追加。
 
 ### LogRAM 与 klogg、glogg、LogExpert 有什么区别？
 `klogg` / `glogg` 跨平台且以磁盘索引为主、内存占用小；**LogRAM** 专注 Windows，采用全内存加载换取更快的反复交互检索，同时原生提供 **Notepad++ 插件接管**、**SSH 远程 Linux 浏览**、**JSON CLI** 与 **MCP 服务**。
@@ -319,7 +321,7 @@ dotnet run --project LogRAM-mcp/LogRAM-mcp.csproj -- --self-test
 ## 限制
 
 - 仅支持 Windows，且只能只读查看日志，不能编辑。
-- 本地文件会完整载入内存；SSH 远程文件只在远程建立行索引。
+- 本地和 Native SSH 会把完整日志载入日志所在主机的内存。Python SSH 保留行索引并使用远端 Linux 页缓存读取正文。
 - 目前只支持 UTF-8 和 GBK（GB2312）。
 - 忽略大小写的高速 SIMD 搜索仅适用于 ASCII；非 ASCII 内容会使用较慢的解码路径。
 - 首次打开大文件时需要建立行索引。

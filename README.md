@@ -40,7 +40,7 @@ Latest releases: [LogRAM 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/1.
 
 - **Built for repeated interactive search on multi-GB logs**: Once a file is loaded into RAM and indexed, follow-up searches scan memory across CPU cores with SIMD vectorization in tens of milliseconds instead of re-reading from disk.
 - **Native Notepad++ integration without duplicating file memory**: The plugin intercepts `.log` / `.LOG` loading before Notepad++ buffers the file, keeping Notepad++ lightweight (~77.5 MiB working set in 3 GB validation) while LogRAM handles indexing and search in a dedicated worker process.
-- **Remote Linux logs over SSH with zero server setup**: Browse and search multi-GB Linux logs via your existing `%USERPROFILE%\.ssh\config` and an ephemeral in-memory Python 3.7+ read-only worker — no SFTP downloads, no remote daemons, and explicit Linux/cgroup memory guardrails.
+- **Remote Linux logs over SSH**. Use your existing `%USERPROFILE%\.ssh\config` with a Python 3.7+ worker or a Native worker built from the local LogRAM search engine. Both run on demand with Linux and cgroup memory limits.
 - **One engine for humans and AI agents**: Use the exact same OR/AND/NOT, regex, and encoding semantics in the GUI, Notepad++, CLI, and stdio MCP server.
 - **Honest trade-off**: Local logs are held completely in RAM alongside their line index. LogRAM trades memory for sub-100 ms repeated search; if you only need a single grep on a low-RAM machine, a streaming tool like `ripgrep` or a disk-backed viewer like `klogg` may fit better.
 
@@ -70,7 +70,7 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release -- --benchmark 'C:\
 
 | Tool | Platform | Data Model | Multi-GB Repeated Search | Notepad++ Plugin | SSH Remote Logs (No Download) | Live Tail | MCP Server | Editing |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **LogRAM** | Windows | Full in-memory (local) / remote index (SSH) | Very fast (RAM + SIMD + multicore) | Yes (official list) | Yes (zero-install Python worker) | Yes | Yes (caching stdio) | Read-only |
+| **LogRAM** | Windows | In-memory locally and with Native SSH / remote index with Python SSH | Very fast (RAM + SIMD + multicore) | Yes (official list) | Yes (Python or Native) | Yes | Yes (caching stdio) | Read-only |
 | **klogg / glogg** | Win / macOS / Linux | Disk-backed index | Fast, disk/page-cache bound | No | No | Yes | No | Read-only |
 | **LogExpert** | Windows | Disk-backed / buffered | Moderate on multi-GB | No | Via plugins / SFTP | Yes | No | Read-only |
 | **Notepad++ (built-in)** | Windows | Full editor buffer (Scintilla) | Fails or stalls on multi-GB | Host app | Via NppFTP (downloads file) | Monitoring | No | Full editor |
@@ -195,16 +195,17 @@ in(error,warning);notin(retry,ignored)
 
 Both the standalone GUI (**SSH** button) and the Notepad++ plugin (**SSH** toolbar button or **Plugins → LogRAM → Open SSH log...**) browse and search remote Linux logs directly over SSH without downloading full files.
 
-1. Requires Windows OpenSSH (`ssh.exe`) locally and **Python 3.7+** on the remote Linux host.
+1. Use Windows OpenSSH (`ssh.exe`) locally. Choose **Settings → SSH backend** in the standalone GUI, or **SSH backend** in the Notepad++ SSH dialog. **Python** is the default and requires Python 3.7+ on Linux. **Native** requires a bundled worker for the remote Linux architecture and glibc.
 2. Reads hosts from `%USERPROFILE%\.ssh\config` (including explicit aliases in `Include` files), honoring configured user, port, `IdentityFile`, `ProxyJump`, and `ProxyCommand`.
 3. Verify the host key and prepare key or `ssh-agent` authentication once in a terminal (`ssh HOST`). LogRAM uses non-interactive authentication and does not prompt for passwords or passphrases.
 4. Click **Connect / Browse** and filter remote entries as you type (`/var/log/a` lists entries in `/var/log/` starting with `a` after a 250 ms pause), or type a full path directly (`~` expands to the remote user's home directory).
 
-**How remote execution and safety guardrails work:**
-- LogRAM streams an embedded read-only Python 3.7+ worker into remote memory over SSH — no remote installation, .NET runtime, or extra ports required. Logs and line indexes stay on the Linux host; no full file is transferred or cached locally.
-- Before indexing, the worker preflights line count and longest line using fixed-size buffers and enforces both Linux available memory and cgroup v1/v2 limits, keeping at least **20% of available memory or 64 MiB** (whichever is larger) free. Operations are rejected with a clear message if memory stats cannot be read or headroom is insufficient; failures preserve the previous valid index.
+- LogRAM caches the selected worker under the remote user's `~/.cache/logram-ssh/` and checks its SHA-256 on every connection. It uploads the embedded program only when the cache is missing or the hashes differ. The remote account needs a writable home cache and standard Linux commands including `flock` and `sha256sum`.
+- Python builds its line index in one pass and uses ASCII byte matching and multiple processes for eligible searches. Native uses the same in-memory indexing, SIMD and multicore search as local LogRAM. Both enforce current Linux and cgroup memory limits with a reserve of **20% of available memory or 64 MiB**, whichever is larger.
 - The footer displays unified `Free memory · In use` metrics per tab (remote tabs report the remote host's available memory and the worker process RSS, refreshed every 2 s while idle; disconnected workers show as unavailable rather than zero).
-- Searches report the full match count. Scroll down near the end of the loaded results to fetch the next batch of up to **~10 MiB**. Clicking **All** in secondary `Ctrl+F` find loads all remaining remote batches (up to ~10 MiB per transfer, cancellable) before filtering so the right-hand tab always reflects all matches. Export uses the loaded results. Individual lines are capped at **16 KiB** and marked when truncated. Directory listings show up to **1,000 entries**, and you can type any path directly. Remote regex uses Python `re` with a 2 s per-line timeout.
+- Searches report the full match count. Scroll down near the end of the loaded results to fetch the next batch of up to **~10 MiB**. Clicking **All** in secondary `Ctrl+F` find loads all remaining remote batches (up to ~10 MiB per transfer, cancellable) before filtering. Export uses the loaded results. Individual lines are capped at **16 KiB** and marked when truncated. Directory listings show up to **1,000 entries**, and you can type any path directly. Python uses its `re` regex syntax and Native uses .NET regex. Both apply a 2 s timeout per line.
+
+When building LogRAM from source, build the Linux Native worker before packaging the client. [Build steps](docs/TEST_STYLE.md#构建-native-ssh-工作进程)
 
 ## Command Line
 
@@ -222,7 +223,7 @@ Run `LogRAM-cli.exe --help` to see all options.
 
 ## MCP Server for AI Agents
 
-`LogRAM-mcp` is a **stdio Model Context Protocol (MCP) server** designed for AI coding agents (Claude Desktop, Codex, Cursor, VS Code, Windsurf, etc.). Local logs are loaded into RAM on first use. For Linux logs, pass `ssh://host-alias/var/log/app.log` as `path` to search and read through your local OpenSSH config. The MCP server runs locally and starts a temporary Python worker over SSH. [SSH examples and limits](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
+`LogRAM-mcp` is a **stdio Model Context Protocol (MCP) server** designed for AI coding agents (Claude Desktop, Codex, Cursor, VS Code, Windsurf, etc.). Local logs are loaded into RAM on first use. For Linux logs, pass `ssh://host-alias/var/log/app.log` as `path` to search and read through your local OpenSSH config. MCP defaults to Python. Set `LOGRAM_SSH_BACKEND=native` in the MCP process environment to use Native. [SSH examples and limits](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 Available tools (all marked `readOnlyHint: true`, `destructiveHint: false`):
 
@@ -280,7 +281,7 @@ Streaming tools like `grep` or `ripgrep` are excellent for one-shot scans, but e
 Point your MCP-compatible AI client (Claude, Codex, Cursor, etc.) at `LogRAM-mcp.exe`. The agent calls `search_log` with tight `max_results` and `context`, drills into interesting regions with `read_log`, and releases RAM via `close_log` when finished — avoiding context overflow and repeated full-file scans.
 
 ### How can I view remote Linux logs over SSH without downloading them?
-Click **SSH** in LogRAM's standalone GUI or Notepad++ plugin, select a host from `%USERPROFILE%\.ssh\config`, and open the remote path. LogRAM runs a read-only Python 3.7+ worker in remote memory so indexing, pagination, search, and live tail execute on the Linux host without downloading the log file.
+Click **SSH** in LogRAM's standalone GUI or Notepad++ plugin, select a host from `%USERPROFILE%\.ssh\config`, and open the remote path. The selected Python or Native worker runs indexing, pagination, search, and live tail on the Linux host.
 
 ### How is LogRAM different from klogg and glogg?
 `klogg` and `glogg` are cross-platform and keep log content primarily on disk, using much less RAM. **LogRAM** is Windows-focused and keeps local logs fully in RAM for faster repeated interactive search, while also offering native **Notepad++ integration**, **SSH remote Linux browsing**, a **JSON CLI**, and an **MCP server for AI agents**.
@@ -322,7 +323,7 @@ Architecture, design decisions, and 1.4.0/1.5.0 verification records (in Chinese
 ## Limitations
 
 - Windows only and read-only; LogRAM does not edit log files.
-- Local files are loaded fully into memory; SSH remote logs are indexed on the remote Linux host.
+- Native SSH and local viewing load the full log into the worker's memory. Python SSH keeps a line index and uses the remote Linux page cache for the log contents.
 - Currently supports UTF-8 and GBK (GB2312) encodings.
 - Fast SIMD case-insensitive search applies to ASCII patterns; non-ASCII text falls back to a slower decoded path.
 - Large files require an initial line-indexing pass when first opened.

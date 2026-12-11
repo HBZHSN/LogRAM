@@ -27,7 +27,7 @@ Run the MCP server on the machine where your MCP client is configured. Set `path
 }
 ```
 
-Use the host alias and authentication from your local OpenSSH config (`~/.ssh/config`). The alias can contain letters, digits, dots, underscores, and hyphens. The Linux host needs `python3` (3.7+) and read access to the file. The MCP server sends a temporary read-only worker over SSH. The file and its line index stay on the Linux host.
+Use the host alias and authentication from your local OpenSSH config (`~/.ssh/config`). The alias can contain letters, digits, dots, underscores, and hyphens. The remote account needs read access to the log and write access to `~/.cache/logram-ssh/`. MCP defaults to the Python 3.7+ worker. Set `LOGRAM_SSH_BACKEND=native` in the MCP process environment to select the bundled Linux Native worker. The SSH session checks the cached executable's SHA-256 before uploading it. The log and line index stay on the Linux host. [SSH backend requirements](../README.md#ssh-remote-log-viewer)
 
 Follow up with `read_log` using the same URI. SSH replies are limited to about 1 MiB each, with up to 16 KiB of text per line. `search_log` still reports the full `matchCount` for the requested line range and sets `truncated` if it omits matches or context. Continue a limited read by setting `start_line` to the last returned line number plus one. Use `refresh: true` to index appended content and `close_log` to release the SSH session.
 

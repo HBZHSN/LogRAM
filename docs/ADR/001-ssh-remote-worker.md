@@ -25,3 +25,9 @@ GUI 与 NPP 用户需要浏览 Linux 上持续增长的大文件，并能按行�
 ## 2026-12-07 本机 MCP 访问 SSH 日志
 
 MCP 服务由本机客户端通过 stdio 启动。收到 `ssh://` 路径时，MCP 复用桌面入口的 SSH 工作进程，把组合过滤和上下文一并交给远端执行。SSH 认证及主机密钥验证由本机 OpenSSH 配置控制，文件访问使用登录用户权限。每个缓存 URI 持有独立会话，释放缓存时结束对应进程。Linux 主机只需要既有的 SSH 登录和 Python。 [远程规格](../impl-spec/002-ssh-log.md#本机-mcp) · [复验](../TEST_STYLE.md#ac-05-本机-mcp-查询-ssh-日志)
+
+## 2026-12-11 选择工作进程与复用远端程序
+
+保留会话级工作进程和现有 JSON 协议，客户端可以在 Python 和 Native 之间选择。Python 使用远端页缓存并持有行索引，Native 把本地 C# 日志引擎编译成 Linux 可执行文件，复用正文分块、编码、行索引、增量刷新和查询。Native 需要为远端架构和 glibc 构建配套程序，并在远端为正文与索引预留内存。 [Native 项目](../../LogRAM.SshWorker/LogRAM.SshWorker.csproj) · [远程规格](../impl-spec/002-ssh-log.md)
+
+远端缓存为 SSH 登录用户私有，每种工作进程在该主机保留一个程序。客户端构建提供预期 SHA-256，每次启动由远端校验。锁保护并发校验和安装，临时文件校验后原子替换，会话通过已校验的文件描述符启动工作进程。远端执行仍使用 OpenSSH 登录用户权限，连接关闭后解除文档占用，程序缓存留待下次连接。 [部署脚本](../../LogRAM/Remote/ssh_bootstrap.sh)
