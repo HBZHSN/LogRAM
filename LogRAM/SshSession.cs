@@ -76,6 +76,12 @@ internal sealed class SshSession : IDisposable
     internal SshMemoryStatus? MemoryStatus { get; private set; }
     internal bool UploadedWorker { get; private set; }
 
+    /// <summary>远端工作进程报告的版本；须与客户端 Core 程序集版本一致才算最新。</summary>
+    internal string? WorkerVersion { get; private set; }
+
+    internal static string ExpectedWorkerVersion =>
+        typeof(SshSession).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+
     internal async Task RefreshMemoryStatusAsync()
     {
         try { await RequestAsync("memory", new { }).ConfigureAwait(false); }
@@ -146,6 +152,28 @@ internal sealed class SshSession : IDisposable
 
     internal static async Task<SshSession> StartAsync(ProcessStartInfo startInfo, CancellationToken token, SshBackend? deployment = null)
     {
+        var expected = ExpectedWorkerVersion;
+        for (var attempt = 0; ; attempt++)
+        {
+            var session = await StartOnceAsync(startInfo, token, deployment, forceUpload: attempt > 0).ConfigureAwait(false);
+            if (session.WorkerVersion == expected)
+            {
+                return session;
+            }
+
+            var staleVersion = session.WorkerVersion;
+            session.Dispose();
+            if (deployment is null || attempt >= 1)
+            {
+                throw new IOException($"Remote SSH worker version {staleVersion ?? "unknown"} is outdated; expected {expected}.");
+            }
+
+            // 远端缓存仍是旧工作进程（哈希核对后被替换或旧构建无版本报告）：重新连接并强制上传当前构建，下一轮再核对版本。
+        }
+    }
+
+    private static async Task<SshSession> StartOnceAsync(ProcessStartInfo startInfo, CancellationToken token, SshBackend? deployment, bool forceUpload)
+    {
         var session = new SshSession(startInfo) { _backend = deployment ?? SshBackend.Python };
         try
         {
@@ -153,7 +181,7 @@ internal sealed class SshSession : IDisposable
             startup.CancelAfter(TimeSpan.FromSeconds(25));
             if (deployment is { } backend)
             {
-                await session.DeployWorkerAsync(backend, startup).ConfigureAwait(false);
+                await session.DeployWorkerAsync(backend, startup, forceUpload).ConfigureAwait(false);
             }
             else
             {
@@ -165,6 +193,9 @@ internal sealed class SshSession : IDisposable
             var hello = await session.ReadAsync(startup.Token).ConfigureAwait(false);
             if (!hello.TryGetProperty("ready", out var ready) || ready.GetInt32() != 1)
                 throw new IOException("Unsupported SSH worker response.");
+            session.WorkerVersion = hello.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
+                ? version.GetString()
+                : null;
             return session;
         }
         catch (Exception ex)
@@ -175,7 +206,7 @@ internal sealed class SshSession : IDisposable
         }
     }
 
-    private async Task DeployWorkerAsync(SshBackend backend, CancellationTokenSource startup)
+    private async Task DeployWorkerAsync(SshBackend backend, CancellationTokenSource startup, bool forceUpload)
     {
         var token = startup.Token;
         var worker = await ReadLineAsync(token).ConfigureAwait(false);
@@ -190,7 +221,7 @@ internal sealed class SshSession : IDisposable
             using var payload = OpenResource(name);
             return Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
         });
-        await WriteStartupLineAsync(hash, token).ConfigureAwait(false);
+        await WriteStartupLineAsync(forceUpload ? hash + " force" : hash, token).ConfigureAwait(false);
         switch (await ReadLineAsync(token).ConfigureAwait(false))
         {
             case "cached":

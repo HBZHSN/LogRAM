@@ -50,7 +50,8 @@ internal static class Program
             }
         }
 
-        Console.WriteLine("{\"ready\":1}");
+        var workerVersion = typeof(LogFileDocument).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+        Console.WriteLine("{\"ready\":1,\"version\":\"" + workerVersion + "\"}");
         var receiver = Task.Run(ReceiveAsync);
         await foreach (var request in requests.Reader.ReadAllAsync())
         {

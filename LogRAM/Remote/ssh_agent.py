@@ -712,7 +712,7 @@ def serve():
     if hasattr(signal, "SIGALRM"):
         signal.signal(signal.SIGALRM, regex_timeout)
     agent = Agent()
-    emit(dict(ready=1, home=os.path.expanduser("~")))
+    emit(dict(ready=1, home=os.path.expanduser("~"), version=WORKER_VERSION))
     threading.Thread(target=receive, daemon=True).start()
     try:
         while True:

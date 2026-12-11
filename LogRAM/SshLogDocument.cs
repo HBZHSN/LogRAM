@@ -18,6 +18,8 @@ internal sealed class SshLogDocument(SshTarget target, SshSession session) : ILo
     /// <summary>当前会话实际使用的工作进程方案（Native 失败回退后为 Python）。</summary>
     internal SshBackend ActualBackend => session.Backend;
     internal bool FellBackToPython => RequestedBackend == SshBackend.Native && ActualBackend == SshBackend.Python;
+    /// <summary>远端工作进程报告的版本（连接时已与客户端期望版本核对，旧版本会触发重新上传）。</summary>
+    internal string? WorkerVersion => session.WorkerVersion;
     public string FilePath => Target.DisplayPath;
     public long FileSize { get; private set; }
     public long LineCount { get; private set; }

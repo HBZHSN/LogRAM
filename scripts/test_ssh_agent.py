@@ -368,7 +368,9 @@ class AgentTests(unittest.TestCase):
         process = subprocess.Popen([sys.executable, "-u", str(AGENT_PATH)], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            self.assertEqual(1, json.loads(process.stdout.readline())["ready"])
+            ready = json.loads(process.stdout.readline())
+            self.assertEqual(1, ready["ready"])
+            self.assertEqual(worker.WORKER_VERSION, ready["version"])
             for request_id, path, success in [(1, str(self.path) + ".missing", False), (2, str(self.path), True)]:
                 request = dict(id=request_id, op="open", arguments=dict(path=path))
                 process.stdin.write((json.dumps(request) + "\n").encode())

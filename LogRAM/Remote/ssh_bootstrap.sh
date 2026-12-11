@@ -12,6 +12,10 @@ case "$1" in
 esac
 printf '%s\n' "$worker"
 IFS= read -r expected
+force_upload=
+case "$expected" in
+    *" force") force_upload=1; expected=${expected% force} ;;
+esac
 case "$expected" in ''|*[!0123456789abcdef]*) exit 1 ;; esac
 [ "${#expected}" -eq 64 ]
 
@@ -29,7 +33,7 @@ matches_hash() {
     [ -f "$1" ] && [ ! -L "$1" ] || return 1
     actual=$(sha256sum < "$1") && [ "${actual%% *}" = "$expected" ]
 }
-if matches_hash "$file"; then
+if [ -z "$force_upload" ] && matches_hash "$file"; then
     printf 'cached\n'
 else
     printf 'upload\n'

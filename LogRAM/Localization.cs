@@ -30,9 +30,15 @@ public sealed class LocalizedStrings
     public string SshHint => T(
         "默认使用 Native 工作进程，失败时自动回退 Python；选择 Python 方案需要远程 Linux 安装 Python 3.7+。需要 SSH 密钥或 ssh-agent 登录，首次连接请先在终端运行 ssh 主机名，核对主机指纹。向下滚动搜索结果会加载下一批，每批最多约 10 MiB，单行最多 16 KiB；二次搜索点击「全部」会先回传全部结果后再筛选。",
         "Native is used by default and falls back to Python automatically on failure; the Python backend requires Python 3.7+ on Linux. SSH key or ssh-agent authentication is required. First run ssh HOST in a terminal to verify its host key. Scroll down to load more matches, up to about 10 MiB per batch (16 KiB per line); clicking All in Find in results loads all remaining matches before filtering.");
-    public string SshBackendStatus(SshBackend backend, bool fellBack) => _en
-        ? (fellBack ? $"SSH: {backend} (Native fallback)" : $"SSH: {backend}")
-        : (fellBack ? $"SSH：{backend}（Native 回退）" : $"SSH：{backend}");
+    public string SshBackendStatus(SshBackend backend, bool fellBack, string? workerVersion = null)
+    {
+        var version = string.IsNullOrEmpty(workerVersion)
+            ? (_en ? " · remote version unknown" : " · 远端版本未知")
+            : (_en ? $" · remote v{workerVersion}" : $" · 远端 v{workerVersion}");
+        return _en
+            ? (fellBack ? $"SSH: {backend} (Native fallback){version}" : $"SSH: {backend}{version}")
+            : (fellBack ? $"SSH：{backend}（Native 回退）{version}" : $"SSH：{backend}{version}");
+    }
     public string SshBackendTip => T(
         "当前 SSH 文档实际使用的工作进程方案。Native 不可用时自动回退到 Python；在设置中选择 Python 可直接使用 Python。",
         "The SSH worker backend actually used by this document. Falls back to Python automatically when Native is unavailable; select Python in Settings to use Python directly.");

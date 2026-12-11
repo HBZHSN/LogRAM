@@ -285,6 +285,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
             path = resolvedPath,
             encoding = EncodingName(document.EncodingKind),
             sshBackend = document is SshLogDocument sshDocument ? sshDocument.ActualBackend.ToString().ToLowerInvariant() : null,
+            sshWorkerVersion = document is SshLogDocument remoteDocument ? remoteDocument.WorkerVersion : null,
             document.FileSize,
             document.LineCount,
             cacheHit,
@@ -309,6 +310,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
             path = resolvedPath,
             encoding = EncodingName(document.EncodingKind),
             sshBackend = document is SshLogDocument sshDocument ? sshDocument.ActualBackend.ToString().ToLowerInvariant() : null,
+            sshWorkerVersion = document is SshLogDocument remoteDocument ? remoteDocument.WorkerVersion : null,
             document.FileSize,
             document.LineCount,
             cacheHit,
@@ -329,6 +331,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
                 path = entry.Value is SshLogDocument ? entry.Key : entry.Value.FilePath,
                 encoding = EncodingName(entry.Value.EncodingKind),
                 sshBackend = entry.Value is SshLogDocument sshDocument ? sshDocument.ActualBackend.ToString().ToLowerInvariant() : null,
+                sshWorkerVersion = entry.Value is SshLogDocument remoteDocument ? remoteDocument.WorkerVersion : null,
                 entry.Value.FileSize,
                 entry.Value.LineCount,
                 entry.Value.MemoryUsage
@@ -654,6 +657,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
         var lines = search.GetProperty("lines");
         if (search.GetProperty("path").GetString() != path ||
             search.GetProperty("sshBackend").GetString() is not ("native" or "python") ||
+            search.GetProperty("sshWorkerVersion").GetString() != SshSession.ExpectedWorkerVersion ||
             search.GetProperty("cacheHit").GetBoolean() ||
             search.GetProperty("matchCount").GetInt64() != 2 || search.GetProperty("returnedMatchCount").GetInt32() != 1 ||
             !search.GetProperty("truncated").GetBoolean() || lines.GetArrayLength() != 3 ||
