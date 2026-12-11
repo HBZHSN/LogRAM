@@ -206,4 +206,16 @@
 | Native AOT | 401.6 ms | 60.6 ms |
 | 同引擎 .NET JIT 对照 | 343.9 ms | 59.2 ms |
 
-待验证项为真实 Linux arm64 主机上的 SSH 联调，以及其他 CPU、编码和匹配密度的性能。当前交付为本机便携包。
+待验证项为真实 Linux arm64 主机上的 SSH 联调，以及其他 CPU、编码和匹配密度的性能。
+
+#### 本机部署
+
+2026-12-11 将 `441ee00` 构建为 Windows x64 自包含单文件 `1.5.1`，保留现有安装路径与用户配置。使用 Windows .NET SDK `11.0.100-rc.1.26425.128`，CLI/MCP 沿用 `win-x64` 发布配置，GUI 使用原有单文件兼容打包参数。四处安装文件的 SHA-256 均与发布包一致，原文件在各自目录备份为 `*-1.5.1-20261211-124412.exe.bak`。
+
+| 安装位置 | 从安装路径复验 |
+| --- | --- |
+| `C:\Program Files\LogRAM\LogRAM.exe` | `--ssh-ui-self-test` 和 Native `--ssh-self-test` 均通过。 |
+| `%USERPROFILE%\.local\bin\LogRAM-cli.exe` 与 `C:\Program Files\LogRAM\LogRAM-cli.exe` | PATH 命中用户目录。PATH 入口的 Python 和 Native `--ssh-self-test` 均通过，Program Files 入口的 Native 自检通过。 |
+| `%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe` | Python 和 Native `--self-test` 均通过。另以 stdio 验证 `initialize`、`tools/list`、搜索、缓存读取和关闭。 `codex mcp get logram` 确认仍指向该安装位置。 |
+
+真实 SSH 复验使用 WSL2 Ubuntu 24.04 的隔离 OpenSSH 与测试样例。部署时已经运行的 Codex 会话保留原 MCP 进程，后续启动将读取新安装文件。
