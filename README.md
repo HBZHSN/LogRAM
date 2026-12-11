@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md)
 
 [![Latest Release](https://img.shields.io/github/v/release/HBZHSN/LogRAM?label=Release&color=2563EB)](https://github.com/HBZHSN/LogRAM/releases/latest)
 [![Website](https://img.shields.io/badge/Website-Docs%20%26%20Benchmarks-0284C7)](https://hbzhsn.github.io/LogRAM/)
-[![Notepad++ Plugins Admin](https://img.shields.io/badge/Notepad%2B%2B-Plugins%20Admin%201.5.0-16A34A?logo=notepad%2B%2B&logoColor=white)](#notepad-large-file-plugin)
+[![Notepad++ Plugins Admin](https://img.shields.io/badge/Notepad%2B%2B-Plugins%20Admin%201.6.3-16A34A?logo=notepad%2B%2B&logoColor=white)](#notepad-large-file-plugin)
 [![Downloads](https://img.shields.io/github/downloads/HBZHSN/LogRAM/total?label=Downloads&color=0EA5E9)](https://github.com/HBZHSN/LogRAM/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)](#requirements)
 [![MCP Server](https://img.shields.io/badge/MCP-stdio%20Server-7C3AED)](#mcp-server-for-ai-agents)
@@ -20,7 +20,7 @@ English | [简体中文](README.zh-CN.md)
 
 **LogRAM** (`HBZHSN/LogRAM`) loads log files into RAM and searches them with byte-level SIMD instructions, multi-core parallelism, and virtualized rendering. Built for multi-gigabyte logs that freeze ordinary text editors, it ships **four entry points sharing one search engine**: a **Notepad++ plugin** (listed in the official Plugins Admin list), a **standalone portable Windows GUI**, a **scriptable CLI**, and a **caching stdio MCP server** for AI coding agents.
 
-Latest releases: [LogRAM 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/1.5.0) · [Notepad++ plugin 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) · Official Notepad++ plugin list: [PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) & [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) (merged).
+Latest releases: [LogRAM 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · [Notepad++ plugin 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) · Official Notepad++ plugin list: [PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) & [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) (merged).
 
 | Mode | Best for | Start here |
 | --- | --- | --- |
@@ -120,29 +120,29 @@ Each open local file is loaded fully into memory, so memory usage accumulates ac
 
 ## Installation and Downloads
 
-### 1. Notepad++ Plugin (1.5.0)
+### 1. Notepad++ Plugin (1.6.3)
 
 LogRAM is listed in the **official Notepad++ plugin list** ([PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) added LogRAM; [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) updated the list to **1.5.0** on 2026-11-25):
 
-- **Recommended (Plugins Admin):** Open Notepad++ → **Plugins → Plugins Admin...** → search **`LogRAM`** → check and click **Install**. *(If your installed Notepad++ version still carries an older plugin list snapshot, use a manual package below to get 1.5.0 immediately.)*
+- **Recommended (Plugins Admin):** Open Notepad++ → **Plugins → Plugins Admin...** → search **`LogRAM`** → check and click **Install**. *(If your installed Notepad++ version still carries an older plugin list snapshot, use a manual package below to get 1.6.3 immediately.)*
 - **Manual packages** (include the .NET 8 runtime — no separate runtime install needed):
 
 | File | Download | Notes |
 | --- | --- | --- |
-| `LogRAM.Npp-1.5.0-x64.zip` | [Download x64](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.5.0/LogRAM.Npp-1.5.0-x64.zip) | Manual install; recommended for multi-GB logs |
-| `LogRAM.Npp-1.5.0-x86.zip` | [Download x86](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.5.0/LogRAM.Npp-1.5.0-x86.zip) | For 32-bit Notepad++ |
-| `*-plugin-admin.zip` | [Release page](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) | Plugins Admin layout; if extracting manually, extract into `plugins/LogRAM.Npp/` |
+| `LogRAM.Npp-1.6.3-x64.zip` | [Download x64](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x64.zip) | Manual install; recommended for multi-GB logs |
+| `LogRAM.Npp-1.6.3-x86.zip` | [Download x86](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x86.zip) | For 32-bit Notepad++ |
+| `*-plugin-admin.zip` | [Release page](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) | Plugins Admin layout; if extracting manually, extract into `plugins/LogRAM.Npp/` |
 
-### 2. Standalone GUI, CLI, and MCP Server (1.5.0)
+### 2. Standalone GUI, CLI, and MCP Server (1.6.3)
 
 All standalone executables are portable single-file binaries — download and run directly, no installer required:
 
 | File | Runtime | Recommended for |
 | --- | --- | --- |
-| [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64.exe) | Self-contained (.NET 8 included) | Most Windows users; runs directly after download |
-| [LogRAM-win-x64-fd.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64-fd.exe) | Requires [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) | Smaller download (< 2 MB) |
-| [LogRAM-cli.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-cli.exe) | Self-contained | Terminal search, scripting, and JSON output |
-| [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) | Self-contained | stdio MCP integration for AI coding agents |
+| [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-win-x64.exe) | Self-contained (.NET 8 included) | Most Windows users; runs directly after download |
+| [LogRAM-win-x64-fd.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-win-x64-fd.exe) | Requires [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) | Smaller download (~14 MB) |
+| [LogRAM-cli.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-cli.exe) | Self-contained | Terminal search, scripting, and JSON output |
+| [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-mcp.exe) | Self-contained | stdio MCP integration for AI coding agents |
 
 ### 3. Package Managers (WinGet & Scoop)
 
@@ -252,7 +252,7 @@ Available tools (all marked `readOnlyHint: true`, `destructiveHint: false`):
 
 ### Quick Setup
 
-**Option A — Portable Windows executable:** Download [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) and add it to your MCP client configuration (Claude Desktop / Cursor / Windsurf / VS Code):
+**Option A — Portable Windows executable:** Download [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-mcp.exe) and add it to your MCP client configuration (Claude Desktop / Cursor / Windsurf / VS Code):
 
 ```json
 {
@@ -287,7 +287,7 @@ dotnet publish LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:PublishProfile=win-x64
 ## FAQ
 
 ### How can I open a 10 GB log file on Windows?
-Download the 64-bit standalone [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64.exe) (or install the x64 Notepad++ plugin). Ensure your machine has enough free physical RAM for the file plus its line index (roughly 1.15–1.3× file size depending on average line length; for a 10 GB file, 16 GB+ free RAM is recommended). Once loaded, repeated text and regex searches run directly in RAM across CPU cores.
+Download the 64-bit standalone [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-win-x64.exe) (or install the x64 Notepad++ plugin). Ensure your machine has enough free physical RAM for the file plus its line index (roughly 1.15–1.3× file size depending on average line length; for a 10 GB file, 16 GB+ free RAM is recommended). Once loaded, repeated text and regex searches run directly in RAM across CPU cores.
 
 ### Can Notepad++ open multi-gigabyte log files?
 Standard Notepad++ loads file text into its Scintilla editor buffer and often stalls or hits memory limits on multi-GB logs. With the **LogRAM Notepad++ plugin** (available via **Plugins → Plugins Admin → `LogRAM`**), opening `.log` / `.LOG` files automatically routes loading into LogRAM's x64 worker process while keeping Notepad++'s own buffer at a tiny read-only placeholder.

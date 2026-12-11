@@ -523,7 +523,7 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
             "lang": "en",
             "route": "/download/",
             "title": f"Download LogRAM {v} — Windows EXE, Plugin & MCP",
-            "description": f"Download LogRAM {v} for Windows: portable x64 GUI, <2 MB build, Notepad++ Plugins Admin x64/x86 plugin, CLI & MCP server with SHA-256 hashes.",
+            "description": f"Download LogRAM {v} for Windows: portable x64 GUI, CLI & MCP server, Notepad++ Plugins Admin x64/x86 plugin, with SHA-256 hashes.",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -537,10 +537,10 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
   <div class="table-wrap"><table>
     <thead><tr><th>Package</th><th>Download</th><th>Runtime</th><th>SHA-256 (prefix)</th></tr></thead>
     <tbody>
-      <tr><td><strong>Standalone GUI (Recommended)</strong></td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64.exe">LogRAM-win-x64.exe</a></td><td>Self-contained (.NET 8 included)</td><td><code>2ccba8e9…762266</code></td></tr>
-      <tr><td>Standalone GUI (Small &lt; 2 MB)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64-fd.exe">LogRAM-win-x64-fd.exe</a></td><td>Requires .NET 8 Desktop Runtime</td><td><code>a17bba1f…8b419e</code></td></tr>
-      <tr><td>Command-Line Tool (CLI)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-cli.exe">LogRAM-cli.exe</a></td><td>Self-contained</td><td><code>1afaba25…95cbaa</code></td></tr>
-      <tr><td>MCP Server for AI Agents</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-mcp.exe">LogRAM-mcp.exe</a></td><td>Self-contained (or NuGet <code>LogRAM.Mcp</code>)</td><td><code>0ab7cf1c…896d8e</code></td></tr>
+      <tr><td><strong>Standalone GUI (Recommended)</strong></td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64.exe">LogRAM-win-x64.exe</a></td><td>Self-contained (.NET 8 included)</td><td><code>841f58e4…d87fc0</code></td></tr>
+      <tr><td>Standalone GUI (framework-dependent, ~14 MB)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64-fd.exe">LogRAM-win-x64-fd.exe</a></td><td>Requires .NET 8 Desktop Runtime</td><td><code>77b4bd9a…2d98ec</code></td></tr>
+      <tr><td>Command-Line Tool (CLI)</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-cli.exe">LogRAM-cli.exe</a></td><td>Self-contained</td><td><code>7ae2f8f1…99bd25</code></td></tr>
+      <tr><td>MCP Server for AI Agents</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-mcp.exe">LogRAM-mcp.exe</a></td><td>Self-contained (or NuGet <code>LogRAM.Mcp</code>)</td><td><code>439bc9a7…755624</code></td></tr>
     </tbody>
   </table></div>
 </section>

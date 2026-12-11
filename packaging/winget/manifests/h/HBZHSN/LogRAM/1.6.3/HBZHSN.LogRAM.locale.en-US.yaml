@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: HBZHSN.LogRAM
+PackageVersion: 1.6.3
+PackageLocale: en-US
+Publisher: HBZHSN
+PublisherUrl: https://github.com/HBZHSN
+PublisherSupportUrl: https://github.com/HBZHSN/LogRAM/issues
+Author: HBZHSN
+PackageName: LogRAM
+PackageUrl: https://hbzhsn.github.io/LogRAM/
+License: MIT
+LicenseUrl: https://github.com/HBZHSN/LogRAM/blob/master/LICENSE
+Copyright: Copyright (c) HBZHSN
+ShortDescription: Free, open-source large log file viewer for Windows with in-memory SIMD search, live tail, and SSH remote log browsing.
+Description: |-
+  LogRAM loads multi-gigabyte log files into RAM and searches them with byte-level SIMD instructions, multi-core parallelism, and virtualized rendering.
+  Supports plain text, regex, include/exclude queries, result line pinning, secondary Ctrl+F find inside results, UTF-8/GBK encodings, live tail, and zero-install remote Linux log viewing over SSH.
+Moniker: logram
+Tags:
+- log-viewer
+- log-analyzer
+- large-files
+- simd
+- regex
+- tail
+- ssh
+- developer-tools
+- open-source
+ReleaseNotes: |-
+  - SSH remote worker version is now shown in status bars; outdated embedded workers are re-uploaded and reconnected automatically (Native and Python).
+  - Advanced search accepts arbitrary keywords (non-ASCII text, delimiters, emoji) with identical semantics in GUI, Notepad++ viewer, CLI, and MCP.
+  - GUI and Notepad++ viewer: pin lines from the source pane; SSH result scrollbar plans by total matches.
+  - Companion Notepad++ plugin (x64/x86), CLI, and stdio MCP server (LogRAM 1.6.3) also available on GitHub Releases.
+ReleaseNotesUrl: https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

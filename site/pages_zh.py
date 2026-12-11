@@ -493,7 +493,7 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
             "lang": "zh",
             "route": "/zh/download/",
             "title": f"下载 LogRAM {v} — 便携版、插件与 MCP",
-            "description": f"下载 LogRAM {v}：Windows 免安装单文件 GUI、小于 2 MB 精简版、Notepad++ 官方 Plugins Admin 插件（x64/x86）、CLI 与 MCP（附 SHA256）。",
+            "description": f"下载 LogRAM {v}：Windows 单文件 GUI、框架依赖精简版、Notepad++ Plugins Admin 插件（x64/x86）、CLI 与 MCP（附 SHA256）。",
             "jsonld": [software_jsonld(ctx)],
             "body": f"""
 <section class="hero">
@@ -507,10 +507,10 @@ LogRAM-cli.exe --benchmark app.log --repeat 100 --json</code></pre>
   <div class="table-wrap"><table>
     <thead><tr><th>文件</th><th>下载链接</th><th>运行环境</th><th>SHA-256（前/后 6 位）</th></tr></thead>
     <tbody>
-      <tr><td><strong>独立 GUI（推荐）</strong></td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64.exe">LogRAM-win-x64.exe</a></td><td>自包含（内置 .NET 8）</td><td><code>2ccba8e9…762266</code></td></tr>
-      <tr><td>独立 GUI（精简 &lt; 2 MB）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64-fd.exe">LogRAM-win-x64-fd.exe</a></td><td>需预装 .NET 8 Desktop Runtime</td><td><code>a17bba1f…8b419e</code></td></tr>
-      <tr><td>命令行工具（CLI）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-cli.exe">LogRAM-cli.exe</a></td><td>自包含单文件</td><td><code>1afaba25…95cbaa</code></td></tr>
-      <tr><td>AI Agent MCP 服务</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-mcp.exe">LogRAM-mcp.exe</a></td><td>自包含（或跨平台 NuGet <code>LogRAM.Mcp</code>）</td><td><code>0ab7cf1c…896d8e</code></td></tr>
+      <tr><td><strong>独立 GUI（推荐）</strong></td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64.exe">LogRAM-win-x64.exe</a></td><td>自包含（内置 .NET 8）</td><td><code>841f58e4…d87fc0</code></td></tr>
+      <tr><td>独立 GUI（框架依赖版，约 14 MB）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-win-x64-fd.exe">LogRAM-win-x64-fd.exe</a></td><td>需预装 .NET 8 Desktop Runtime</td><td><code>77b4bd9a…2d98ec</code></td></tr>
+      <tr><td>命令行工具（CLI）</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-cli.exe">LogRAM-cli.exe</a></td><td>自包含单文件</td><td><code>7ae2f8f1…99bd25</code></td></tr>
+      <tr><td>AI Agent MCP 服务</td><td><a href="https://github.com/HBZHSN/LogRAM/releases/download/{v}/LogRAM-mcp.exe">LogRAM-mcp.exe</a></td><td>自包含（或跨平台 NuGet <code>LogRAM.Mcp</code>）</td><td><code>439bc9a7…755624</code></td></tr>
     </tbody>
   </table></div>
 </section>

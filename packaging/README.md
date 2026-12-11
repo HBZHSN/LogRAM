@@ -1,22 +1,22 @@
 # Distribution & Indexing Guide (WinGet, Scoop, NuGet/MCP Registry, Search Engines)
 
-All manifests in this directory are validated locally against the live `1.5.0` GitHub Release assets and SHA256 digests.
+All manifests in this directory are validated locally against the live `1.6.3` GitHub Release assets and SHA256 digests.
 
 ## 1. WinGet (`microsoft/winget-pkgs`)
 
-Manifest directory: `packaging/winget/manifests/h/HBZHSN/LogRAM/1.5.0/`
+Manifest directory: `packaging/winget/manifests/h/HBZHSN/LogRAM/1.6.3/`
 
 Validate locally on Windows:
 
 ```powershell
-winget validate --manifest packaging\winget\manifests\h\HBZHSN\LogRAM\1.5.0
+winget validate --manifest packaging\winget\manifests\h\HBZHSN\LogRAM\1.6.3
 ```
 
 Submit to the official Windows Package Manager repository:
 
 1. Fork [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs) (or use `wingetcreate submit`).
-2. Copy `packaging/winget/manifests/h/HBZHSN/LogRAM/1.5.0/` to `manifests/h/HBZHSN/LogRAM/1.5.0/` in your fork.
-3. Open a pull request titled `New package: HBZHSN.LogRAM version 1.5.0`.
+2. Copy `packaging/winget/manifests/h/HBZHSN/LogRAM/1.6.3/` to `manifests/h/HBZHSN/LogRAM/1.6.3/` in your fork.
+3. Open a pull request titled `New package: HBZHSN.LogRAM version 1.6.3`.
 
 ## 2. Scoop (`packaging/scoop/logram.json`)
 
@@ -35,7 +35,7 @@ See [LogRAM-mcp/README.md](../LogRAM-mcp/README.md#publishing-to-nugetorg--offic
 
 ```powershell
 dotnet pack LogRAM-mcp/LogRAM-mcp.csproj -c Release -o artifacts/nuget
-dotnet nuget push artifacts/nuget/LogRAM.Mcp.1.5.0.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
+dotnet nuget push artifacts/nuget/LogRAM.Mcp.1.6.3.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
 
 Push-Location LogRAM-mcp/.mcp
 mcp-publisher login github

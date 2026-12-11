@@ -10,7 +10,7 @@
 
 [![最新版本](https://img.shields.io/github/v/release/HBZHSN/LogRAM?label=Release&color=2563EB)](https://github.com/HBZHSN/LogRAM/releases/latest)
 [![官网文档](https://img.shields.io/badge/Website-官网与基准测试-0284C7)](https://hbzhsn.github.io/LogRAM/zh/)
-[![Notepad++ Plugins Admin](https://img.shields.io/badge/Notepad%2B%2B-Plugins%20Admin%201.5.0-16A34A?logo=notepad%2B%2B&logoColor=white)](#notepad-大文件日志插件)
+[![Notepad++ Plugins Admin](https://img.shields.io/badge/Notepad%2B%2B-Plugins%20Admin%201.6.3-16A34A?logo=notepad%2B%2B&logoColor=white)](#notepad-大文件日志插件)
 [![总下载量](https://img.shields.io/github/downloads/HBZHSN/LogRAM/total?label=Downloads&color=0EA5E9)](https://github.com/HBZHSN/LogRAM/releases)
 [![平台](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)](#系统要求)
 [![MCP 服务](https://img.shields.io/badge/MCP-stdio%20Server-7C3AED)](#mcp-服务)
@@ -20,7 +20,7 @@
 
 **LogRAM**（`HBZHSN/LogRAM`）将本地日志完整加载到内存，通过字节级 SIMD 指令、多核并行扫描与虚拟化渲染处理普通文本编辑器难以打开的数 GB 日志。它提供 **四种使用入口并共用同一套搜索引擎**：**Notepad++ 插件**（已收录至官方 Plugins Admin 列表）、**免安装独立 GUI**、**CLI 命令行工具** 以及 **面向 AI Agent 的内存缓存 stdio MCP 服务**。
 
-最新发布：[LogRAM 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/1.5.0) · [Notepad++ 插件 1.5.0](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) · Notepad++ 官方插件列表：[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 与 [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301)（均已合并）。
+最新发布：[LogRAM 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/1.6.3) · [Notepad++ 插件 1.6.3](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) · Notepad++ 官方插件列表：[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 与 [PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301)（均已合并）。
 
 | 使用方式 | 适合的场景 | 快速入口 |
 | --- | --- | --- |
@@ -119,29 +119,29 @@ LogRAM 会把每个已打开的本地文件完整加载到内存，因此多标�
 
 ## 安装与下载
 
-### 1. Notepad++ 插件（1.5.0）
+### 1. Notepad++ 插件（1.6.3）
 
 LogRAM 已正式收录至 **Notepad++ 官方插件列表**（[PR #1220](https://github.com/notepad-plus-plus/nppPluginList/pull/1220) 首次收录；[PR #1301](https://github.com/notepad-plus-plus/nppPluginList/pull/1301) 已于 2026-11-25 更新至 **1.5.0**）：
 
-- **推荐方式（Plugins Admin 一键安装）**：打开 Notepad++ → **插件（Plugins）→ 插件管理（Plugins Admin...）** → 搜索 **`LogRAM`** → 勾选并点击 **安装（Install）**。*（若本机当前 NPP 版本自带的插件列表尚未同步到 1.5.0，可直接使用下方手动包立即升级。）*
+- **推荐方式（Plugins Admin 一键安装）**：打开 Notepad++ → **插件（Plugins）→ 插件管理（Plugins Admin...）** → 搜索 **`LogRAM`** → 勾选并点击 **安装（Install）**。*（若本机当前 NPP 版本自带的插件列表尚未同步到 1.6.3，可直接使用下方手动包立即升级。）*
 - **手动安装包**（已内置 .NET 8 运行时，无需额外安装）：
 
 | 文件 | 下载 | 安装方式 |
 | --- | --- | --- |
-| `LogRAM.Npp-1.5.0-x64.zip` | [x64 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.5.0/LogRAM.Npp-1.5.0-x64.zip) | 手动安装，数 GB 日志强烈建议选择 x64 |
-| `LogRAM.Npp-1.5.0-x86.zip` | [x86 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.5.0/LogRAM.Npp-1.5.0-x86.zip) | 用于 32 位 NPP |
-| `*-plugin-admin.zip` | [发行页](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.5.0) | Plugins Admin 专用结构；手动使用时请解压到 `plugins/LogRAM.Npp/` |
+| `LogRAM.Npp-1.6.3-x64.zip` | [x64 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x64.zip) | 手动安装，数 GB 日志强烈建议选择 x64 |
+| `LogRAM.Npp-1.6.3-x86.zip` | [x86 下载](https://github.com/HBZHSN/LogRAM/releases/download/npp-1.6.3/LogRAM.Npp-1.6.3-x86.zip) | 用于 32 位 NPP |
+| `*-plugin-admin.zip` | [发行页](https://github.com/HBZHSN/LogRAM/releases/tag/npp-1.6.3) | Plugins Admin 专用结构；手动使用时请解压到 `plugins/LogRAM.Npp/` |
 
-### 2. 独立 GUI、CLI 与 MCP 服务（1.5.0）
+### 2. 独立 GUI、CLI 与 MCP 服务（1.6.3）
 
 均为免安装便携单文件程序，下载后直接运行即可：
 
 | 文件 | 运行环境 | 适用场景 |
 | --- | --- | --- |
-| [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64.exe) | 已包含 .NET 8 运行时 | 推荐，大多数电脑下载后可直接运行 |
-| [LogRAM-win-x64-fd.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64-fd.exe) | 需要 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) | 体积更小（< 2 MB） |
-| [LogRAM-cli.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-cli.exe) | 自包含发行包 | 命令行查询、脚本批处理与 JSON 输出 |
-| [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) | 自包含发行包 | AI 客户端 stdio MCP 集成 |
+| [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-win-x64.exe) | 已包含 .NET 8 运行时 | 推荐，大多数电脑下载后可直接运行 |
+| [LogRAM-win-x64-fd.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-win-x64-fd.exe) | 需要 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) | 体积更小（约 14 MB） |
+| [LogRAM-cli.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-cli.exe) | 自包含发行包 | 命令行查询、脚本批处理与 JSON 输出 |
+| [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-mcp.exe) | 自包含发行包 | AI 客户端 stdio MCP 集成 |
 
 ### 3. 包管理器清单（WinGet & Scoop）
 
@@ -250,7 +250,7 @@ LogRAM-cli.exe app.log timeout --start-line 100000 --end-line 200000 --count-onl
 - `list_open_logs`：查看已缓存文件和内存占用。
 - `close_log`：释放缓存并关闭相应的 SSH 会话。
 
-**方式一（Windows 免依赖单文件）：** 下载 [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-mcp.exe) 并配置到任意 MCP 客户端：
+**方式一（Windows 免依赖单文件）：** 下载 [LogRAM-mcp.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-mcp.exe) 并配置到任意 MCP 客户端：
 
 ```json
 {
@@ -285,7 +285,7 @@ dotnet publish LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:PublishProfile=win-x64
 ## 常见问题
 
 ### 如何在 Windows 上打开 10 GB 超大日志文件？
-下载 64 位独立版 [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.5.0/LogRAM-win-x64.exe) 或安装 x64 Notepad++ 插件。请确认本机有足够可用物理内存容纳原文与行索引（约文件体积的 1.15–1.3 倍，10 GB 文件建议至少 16 GB+ 空闲内存）。首次建索引后，后续反复检索均在内存中多核并行完成。
+下载 64 位独立版 [LogRAM-win-x64.exe](https://github.com/HBZHSN/LogRAM/releases/download/1.6.3/LogRAM-win-x64.exe) 或安装 x64 Notepad++ 插件。请确认本机有足够可用物理内存容纳原文与行索引（约文件体积的 1.15–1.3 倍，10 GB 文件建议至少 16 GB+ 空闲内存）。首次建索引后，后续反复检索均在内存中多核并行完成。
 
 ### Notepad++ 能直接打开数 GB 的日志文件吗？
 原生 Notepad++ 会将全文读入 Scintilla 编辑缓冲区，遇到数 GB 日志很容易卡死或内存溢出。安装 **LogRAM Notepad++ 插件**（可在 **Plugins Admin** 直接搜索 `LogRAM` 安装）后，打开 `.log` / `.LOG` 会自动分流至 LogRAM x64 后台进程，NPP 编辑区仅保留极短的只读占位提示。
