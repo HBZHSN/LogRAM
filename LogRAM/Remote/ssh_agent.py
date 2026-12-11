@@ -193,6 +193,36 @@ def regex_timeout(signum, frame):
     raise TimeoutError("Regex exceeded the 2 second per-line limit")
 
 
+def is_stable_caseless_char(char):
+    return char.casefold() == char and char.lower() == char and char.upper() == char
+
+
+def caseless_anchor(term, encoding):
+    if not term or "\r" in term or "\n" in term:
+        return None
+    codec = "gbk" if encoding == "gbk" else "utf-8"
+    best, best_length, run = None, -1, []
+
+    def flush():
+        nonlocal best, best_length, run
+        if run:
+            try:
+                data = "".join(run).encode(codec)
+            except (UnicodeEncodeError, ValueError):
+                data = None
+            if data is not None and len(data) > best_length:
+                best, best_length = data, len(data)
+        run = []
+
+    for char in term:
+        if char != "\ufffd" and is_stable_caseless_char(char):
+            run.append(char)
+        else:
+            flush()
+    flush()
+    return best
+
+
 @lru_cache(maxsize=16)
 def search_matcher(spec):
     pattern, includes, include_all, excludes, sensitive, use_regex, encoding = spec
@@ -207,11 +237,23 @@ def search_matcher(spec):
     if regex is None and all(term.isascii() for term in (spec[0],) + spec[1] + spec[2] + spec[3]):
         ascii_terms = (pattern.encode("ascii"), tuple(term.encode("ascii") for term in includes),
                        tuple(term.encode("ascii") for term in include_all), tuple(term.encode("ascii") for term in excludes))
-    return regex, terms, ascii_terms, sensitive, encoding
+    anchors = None
+    if regex is None:
+        raw_terms = (spec[0],) + spec[1] + spec[2] + spec[3]
+        computed = tuple(caseless_anchor(term, encoding) for term in raw_terms)
+        pattern_anchor = computed[0]
+        include_anchors = computed[1:1 + len(spec[1])]
+        all_anchors = computed[1 + len(spec[1]):1 + len(spec[1]) + len(spec[2])]
+        exclude_anchors = computed[1 + len(spec[1]) + len(spec[2]):]
+        required_ok = (not spec[0] or pattern_anchor is not None) and all(anchor is not None for anchor in all_anchors)
+        any_ok = not include_anchors or all(anchor is not None for anchor in include_anchors)
+        if required_ok and any_ok:
+            anchors = (pattern_anchor, include_anchors, all_anchors, exclude_anchors)
+    return regex, terms, ascii_terms, anchors, sensitive, encoding
 
 
 def matching_lines(raw, first, offset, spec, event):
-    regex, terms, ascii_terms, sensitive, encoding = search_matcher(spec)
+    regex, terms, ascii_terms, anchors, sensitive, encoding = search_matcher(spec)
     if encoding == "utf8" and offset == 0 and raw.startswith(b"\xef\xbb\xbf"):
         raw = raw[3:]
         offset = 3
@@ -233,6 +275,31 @@ def matching_lines(raw, first, offset, spec, event):
             cursor, index = newline + 1, index + 1
         return
 
+    if regex is None and anchors is not None and anchors[0] is not None and not any(anchors[1:]):
+        # Byte-scan a caseless anchor (a maximal run of characters without case
+        # variants) and decode-verify only candidate lines. The anchor cannot
+        # contain a newline byte in UTF-8 or GBK, so a hit lies within one line.
+        target = anchors[0]
+        pattern_text = terms[0]
+        cursor, index = 0, first
+        while cursor < len(raw):
+            check_cancel(event)
+            match = raw.find(target, cursor)
+            if match < 0:
+                break
+            index += raw.count(b"\n", cursor, match)
+            line_start = raw.rfind(b"\n", cursor, match) + 1
+            newline = raw.find(b"\n", match)
+            line_end = len(raw) if newline < 0 else newline
+            text = decode(raw[line_start:line_end], encoding, offset == 0 and line_start == 0)
+            comparable = text if sensitive else text.casefold()
+            if pattern_text in comparable:
+                yield index
+            if newline < 0:
+                break
+            cursor, index = newline + 1, index + 1
+        return
+
     cursor, index = 0, first
     # A BOM can be the sole content of a final line.
     while cursor < len(raw) or (cursor == 0 and offset == 3 and not raw):
@@ -241,7 +308,18 @@ def matching_lines(raw, first, offset, spec, event):
         newline = raw.find(b"\n", cursor)
         end = len(raw) if newline < 0 else newline
         line = raw[cursor:end]
-        if ascii_terms is not None and line.isascii():
+        anchor_rejected = False
+        if regex is None and anchors is not None and not (ascii_terms is not None and line.isascii()):
+            pattern_anchor, include_anchors, all_anchors, _exclude_anchors = anchors
+            anchor_rejected = (
+                (pattern_anchor is not None and pattern_anchor not in line) or
+                any(anchor not in line for anchor in all_anchors) or
+                (bool(include_anchors) and all(anchor not in line for anchor in include_anchors)))
+        if anchor_rejected:
+            pattern, includes, include_all, excludes = terms
+            comparable = ""
+            matches = False
+        elif ascii_terms is not None and line.isascii():
             pattern, includes, include_all, excludes = ascii_terms
             comparable = line.rstrip(b"\r")
             if not sensitive:

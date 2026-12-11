@@ -59,6 +59,28 @@ class AgentTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self.search(pattern="[", useRegex=True)
 
+    def test_chinese_and_mixed_byte_fast_paths(self):
+        self.open(("ERROR 委托失败\nerror委托成功\n资金不足 😀123\nÉchec失败完成\néchec失败\n"
+                   "Москва\nмосква\n订单号=123\n订单号=abc\n").encode())
+        lines = lambda reply: [result["lineNumber"] for result in reply["results"]]
+        self.assertEqual([1], lines(self.search(pattern="委托失败")))
+        self.assertEqual([2], lines(self.search(pattern="error委托")))
+        self.assertEqual([1], lines(self.search(pattern="ERROR 委托失败")))
+        self.assertEqual([3], lines(self.search(pattern="😀123")))
+        self.assertEqual([3], lines(self.search(pattern="😀123", caseSensitive=True)))
+        self.assertEqual([4, 5], lines(self.search(pattern="Échec失败")))
+        self.assertEqual([6, 7], lines(self.search(pattern="москва")))
+        self.assertEqual([8], lines(self.search(pattern="订单号=\\d+", useRegex=True)))
+        self.assertEqual([2], lines(self.search(pattern="委托", includes=["error"], excludes=["失败"])))
+
+        content = "ERROR 委托失败\nerror委托成功\nERROR委托失败\n".encode("gbk") + b"\x81A\n" + b"ASCII a\n"
+        self.open(content, "gbk")
+        self.assertEqual([1, 3], lines(self.search(pattern="委托失败")))
+        self.assertEqual([3], lines(self.search(pattern="error委托失败")))
+        self.assertEqual([3], lines(self.search(pattern="ERROR委托失败", caseSensitive=True)))
+        self.assertEqual([5], lines(self.search(pattern="a")))
+        self.assertEqual([1, 3], lines(self.search(pattern="委托", includes=["ERROR"], excludes=["成功"])))
+
     def test_combined_search_range_and_context(self):
         self.open(b"ERROR id=42 code=500\nERROR id=42 code=500\nERROR id=42 code=500 retry\n"
                   b"warning id=42 code=500\nERROR id=7 code=500\nERROR id=42 code=500\n")
