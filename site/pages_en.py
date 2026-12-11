@@ -327,6 +327,22 @@ def build_en_pages(ctx: dict) -> list[dict]:
 </section>
 
 <section>
+  <h2>AI-Agent Paired Test: LogRAM MCP vs Shell Search (Darwin 180B, 10 Rounds)</h2>
+  <p>On 2026-12-11, on the same real log (~1.4 GB / 9,779,455 lines) and the same model (Darwin 180B at highest thinking), 10 paired rounds ran the identical 4-question multi-search exam twice per round: one sub-agent restricted to LogRAM MCP, the other forbidden from using LogRAM and limited to shell (`rg`) plus small-range reads. All figures are recomputed from session records (total wall-clock excluded — local model speed is unstable); cost is modeled at ¥0.80/M input, ¥2.70/M output+reasoning, ¥0.10/M cache (the local provider reports 0 cache-read tokens).</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Metric (10 rounds)</th><th>LogRAM MCP</th><th>Shell baseline</th></tr></thead>
+    <tbody>
+      <tr><td>Tool time (per-round median; MCP faster in 10/10 rounds, paired median ratio 12.7×)</td><td><strong>5.02 s</strong></td><td>58.01 s</td></tr>
+      <tr><td>Tool time (10-round total)</td><td>53.2 s</td><td>817.5 s</td></tr>
+      <tr><td>Cumulative fresh tokens (input+output+reasoning)</td><td>4,330,273</td><td>5,647,079 (−23%)</td></tr>
+      <tr><td>Cumulative modeled cost</td><td>¥3.76</td><td>¥4.98 (−24%)</td></tr>
+      <tr><td>Total assistant steps</td><td>135</td><td>153</td></tr>
+    </tbody>
+  </table></div>
+  <p>In short: MCP tool calls were about <strong>12.7× faster</strong>, and over the 10 rounds used 23% fewer tokens and 24% lower cost (¥3.76 vs ¥4.98). Per-round data: <a href="https://github.com/HBZHSN/LogRAM/blob/master/benchmarks/RESULTS.md">benchmarks/RESULTS.md §4</a>; raw per-session data in <code>benchmarks/agent-benchmark-2026-12-11.json</code>.</p>
+</section>
+
+<section>
   <h2>Real-World 3.06 GB Notepad++ Host Validation</h2>
   <p>Separately verified on a real production <code>3,059,976,898</code>-byte (<code>21,217,913</code>-line) log inside Notepad++ 8.9.8.1 x64 (<a href="https://github.com/HBZHSN/LogRAM/blob/master/LogRAM.Npp/VALIDATION.md">full validation record</a>):</p>
   <ul>

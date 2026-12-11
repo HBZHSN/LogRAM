@@ -16,6 +16,7 @@ Therefore, this suite measures both sides transparently:
 3. **100 repeated sequential queries** — the interactive troubleshooting workload LogRAM is designed for.
 4. **End-to-end `LogRAM-mcp` stdio JSON-RPC latency** — first cold `search_log` vs cached `search_log` (`cacheHit: true`) vs bounded `read_log`.
 5. **Exactness & baseline comparison** — cross-checked against `ripgrep` (`rg`, auto-detected when on `PATH`) and an independent .NET `StreamReader` pass.
+6. **AI-agent paired workload** — identical multi-search exam run by sub-agents with LogRAM MCP vs shell-only search (10 paired rounds, Darwin 180B, 2026-12-11); token/cost/tool-time statistics recomputed from session records (§4 of [RESULTS.md](RESULTS.md)).
 
 ## Quick Start
 
@@ -38,5 +39,5 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release -- --benchmark 'C:\
 
 ## Latest Measured Results
 
-See [RESULTS.md](RESULTS.md) (and raw machine-readable metrics in [results.json](results.json)).
+See [RESULTS.md](RESULTS.md) (raw machine-readable metrics for the automated suite in [results.json](results.json); §4 reports the 2026-12-11 AI-agent paired test with raw per-session data in [agent-benchmark-2026-12-11.json](agent-benchmark-2026-12-11.json)).
 For the historical real-world 3.06 GB Notepad++ host integration measurement, see [LogRAM.Npp/VALIDATION.md](../LogRAM.Npp/VALIDATION.md#真实大日志).

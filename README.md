@@ -56,6 +56,22 @@ Reproducible automated benchmarks ([benchmarks/RESULTS.md](benchmarks/RESULTS.md
 
 > Also verified on a real ~3.06 GB (`21,217,913`-line) log inside Notepad++ 8.9.8.1 x64 ([LogRAM.Npp/VALIDATION.md](LogRAM.Npp/VALIDATION.md#真实大日志)): `3.674 s` load, `0.045 s`–`0.072 s` search, while Notepad++'s own editor buffer stayed at `105 bytes` (`77.5 MiB` working set). Timings depend on CPU, RAM bandwidth, disk, and OS cache and are not guarantees; single-pass regex and low-RAM one-shot scans remain faster in streaming tools like `ripgrep`.
 
+The table above measures the search engine itself. For AI-agent work, MCP is measured separately below.
+
+### MCP with AI agents: ~12.7× faster tool calls, 23% fewer tokens
+
+10 paired rounds on the same real log (1.4 GB / 9,779,455 lines, 2026-12-11): the same model (Darwin 180B, highest thinking) answered the same 4-question multi-search task once through LogRAM MCP and once through shell search only. Tool time below is the actual execution time of the search/read commands (identical task, same machine):
+
+| Metric (10 rounds) | LogRAM MCP | Shell search |
+| --- | ---: | ---: |
+| Tool time per round (median) | **5.0 s** | 58.0 s |
+| Tool time (total) | 53.2 s | 817.5 s |
+| Tokens used (input + output + reasoning) | 4,330,273 | 5,647,079 (−23%) |
+| Modeled cost | **¥3.76** | ¥4.98 (−24%) |
+| Steps | 135 | 153 |
+
+MCP was faster in all 10 rounds. Cost is modeled at ¥0.80/M input tokens and ¥2.70/M output+reasoning tokens (the local provider reports no cache-read tokens). Full per-round data: [benchmarks/RESULTS.md](benchmarks/RESULTS.md) §4 and raw per-session data in [agent-benchmark-2026-12-11.json](benchmarks/agent-benchmark-2026-12-11.json).
+
 Reproduce on your own machine or log file:
 
 ```powershell

@@ -297,6 +297,22 @@ def build_zh_pages(ctx: dict) -> list[dict]:
 </section>
 
 <section>
+  <h2>AI Agent 配对实测：LogRAM MCP vs shell 搜索（Darwin 180B，10 轮）</h2>
+  <p>2026-12-11 在同一真实日志（约 1.4 GB / 9,779,455 行）上用同一模型（Darwin 180B 最高 thinking）跑了 10 轮配对测试：每轮两个子代理回答同一套 4 题多搜索考题，一组只能用 LogRAM MCP，另一组禁用 LogRAM、只能用 shell（rg）+ 小范围读行。所有数字由会话记录复算（不取总墙钟——本地模型速度不稳定），费用按输入 ¥0.80/M、输出与推理 ¥2.70/M、缓存 ¥0.10/M 模型化计算（本地接口未上报缓存 tokens）。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>指标（10 轮）</th><th>LogRAM MCP</th><th>shell 基线</th></tr></thead>
+    <tbody>
+      <tr><td>工具时长（每轮中位数；MCP 在 10/10 轮更快，配对中位比值 12.7×）</td><td><strong>5.02 秒</strong></td><td>58.01 秒</td></tr>
+      <tr><td>工具时长总量</td><td>53.2 秒</td><td>817.5 秒</td></tr>
+      <tr><td>累计新鲜 tokens（输入+输出+推理）</td><td>4,330,273</td><td>5,647,079（−23%）</td></tr>
+      <tr><td>累计模型化费用</td><td>¥3.76</td><td>¥4.98（−24%）</td></tr>
+      <tr><td>总步数</td><td>135</td><td>153</td></tr>
+    </tbody>
+  </table></div>
+  <p>简单说：MCP 工具调用约快 <strong>12.7 倍</strong>，10 轮下来 tokens 少用 23%、费用省 24%（¥3.76 对 ¥4.98）。逐轮明细见 <a href="https://github.com/HBZHSN/LogRAM/blob/master/benchmarks/RESULTS.md">benchmarks/RESULTS.md 第 4 节</a>，原始逐会话数据存于仓库 <code>benchmarks/agent-benchmark-2026-12-11.json</code>。</p>
+</section>
+
+<section>
   <h2>真实 3.06 GB 日志 Notepad++ 宿主集成实测</h2>
   <p>另在 Notepad++ 8.9.8.1 x64 中对本机真实 <code>3,059,976,898</code> 字节（<code>21,217,913</code> 行）只读日志完成完整回归（<a href="https://github.com/HBZHSN/LogRAM/blob/master/LogRAM.Npp/VALIDATION.md">完整验证记录</a>）：</p>
   <ul>

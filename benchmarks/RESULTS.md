@@ -46,6 +46,37 @@ Measured end-to-end across real stdio JSON-RPC 2.0 `tools/call` round-trips (`se
 | **1 GB** | 603.07 ms | **27.02 ms** | **0.22 ms** | 4,310 |
 | **5 GB** | 2998.29 ms | **85.73 ms** | **0.15 ms** | 21,552 |
 
+## 4. AI Agent Paired Test: LogRAM MCP vs Shell Search (Darwin 180B, 10 Rounds, 2026-12-11)
+
+Paired agent benchmark on a real trading log (1,497,279,529 bytes / 9,779,455 lines; warm OS page cache): the same model (`local/darwin-180b#xhigh`, highest thinking) answered the same compact 4-question multi-search exam (startup parameters, E-level audit, full `timeout` set, first REJECTED cluster reconstruction) in two concurrent sub-agents per round — one restricted to LogRAM MCP (`search_log`/`read_log` with `matchCount`-based counting, `close_log` at the end), the other forbidden from using LogRAM and restricted to shell (`rg`/`Select-String`) plus small-range `Read`. Planned 30 rounds were stopped at 10 under a pre-declared rule: if the paired direction is stable at round 10, stop. Total wall-clock time is not used as a metric because the model is locally deployed and its speed is unstable; all figures below were recomputed from the OpenCode session records (token columns, tool `ran`→`completed` intervals, assistant steps), not from the agents' self-reports. Cost model: input ¥0.80/M, output ¥2.70/M, cache ¥0.10/M, with reasoning tokens billed at the output rate in the headline figures (the local provider reports 0 cache-read tokens for all 20 sessions, so the cache term is 0). Raw per-session data: [`agent-benchmark-2026-12-11.json`](agent-benchmark-2026-12-11.json).
+
+| Metric (10 paired rounds) | LogRAM MCP | Shell baseline | Difference |
+| --- | ---: | ---: | ---: |
+| Cumulative fresh tokens (input+output+reasoning) | 4,330,273 | 5,647,079 | −23.3% |
+| Cumulative modeled cost (headline) | ¥3.76 | ¥4.98 | −24.5% |
+| Cumulative modeled cost (reasoning excluded) | ¥3.49 | ¥4.53 | −22.8% |
+| Tool time, union of execution intervals (10-round total) | 53.2 s | 817.5 s | — |
+| Tool time per round, median | 5.02 s | 58.01 s | paired median ratio 12.7× |
+| Assistant steps (total) | 135 | 153 | −11.8% |
+| Search/read operations (counting granularity differs) | 269 nested MCP calls | 234 tool parts | reference only |
+
+| Round | Tool time MCP / shell (s) | Fresh tokens MCP / shell | Cost (¥) MCP / shell | Steps MCP / shell |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 9.29 / 24.35 | 581,278 / 287,219 | 0.508 / 0.260 | 15 / 12 |
+| 2 | 2.01 / 80.88 | 333,774 / 721,185 | 0.290 / 0.618 | 12 / 25 |
+| 3 | 6.17 / 7.22 | 703,381 / 179,305 | 0.606 / 0.172 | 19 / 7 |
+| 4 | 9.68 / 29.68 | 507,304 / 616,143 | 0.439 / 0.550 | 15 / 16 |
+| 5 | 7.32 / 54.76 | 750,478 / 593,300 | 0.643 / 0.517 | 16 / 15 |
+| 6 | 2.27 / 347.40 | 228,970 / 818,223 | 0.207 / 0.690 | 12 / 15 |
+| 7 | 1.85 / 58.97 | 244,816 / 247,544 | 0.210 / 0.236 | 11 / 9 |
+| 8 | 3.86 / 57.06 | 339,151 / 499,515 | 0.303 / 0.453 | 12 / 15 |
+| 9 | 1.57 / 60.08 | 187,712 / 988,355 | 0.167 / 0.858 | 7 / 23 |
+| 10 | 9.17 / 97.06 | 453,409 / 696,290 | 0.389 / 0.629 | 16 / 16 |
+
+Plain result: MCP tool time was faster in **all 10 rounds** (median 12.7× faster; even the closest round was still faster, and most rounds were at least several times faster). Over the 10 rounds, MCP also used 23% fewer fresh tokens and 24% lower modeled cost in total. Steps were similar (135 vs 153). Operation counts are not directly comparable: MCP counts each nested `search_log`/`read_log` call, while one baseline shell part can bundle several `rg` commands; the MCP count also varies widely by agent strategy (12–45 per round — round 3's 42 calls nearly offset the tool advantage, round 9's 12 calls gave the largest win).
+
+Caveats: all 20 sessions finished normally with no provider-error steps (one 3 ms empty `execute` error in MCP round 1, excluded). Round 6's 347.4 s baseline tool time is an outlier caused by one misused `rg` command emitting ~251 MB before truncation; excluding it leaves the baseline median at ~58 s and the 10/10 direction unchanged. Each MCP session called `close_log` at the end, so the ~1.5 GB reload is included in its tool time for every round, but the OS page cache stays warm throughout (one `rg` full scan ≈ 0.6–1.4 s), so these figures describe warm-page-cache conditions, not cold-disk reads.
+
 ## Reproduce on Your Machine
 
 ```powershell
