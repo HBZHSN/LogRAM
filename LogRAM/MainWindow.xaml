@@ -482,7 +482,7 @@
                                                FontWeight="SemiBold"
                                                Margin="0,0,0,2" />
                                     <TextBlock x:Name="AdvancedHintLabel"
-                                               Text="命中条件：包含任一“包含”关键词，且不包含任何“排除”关键词。仅支持 ASCII 关键词。"
+                                               Text="命中条件：包含任一“包含”关键词，且不包含任何“排除”关键词。"
                                                Foreground="{DynamicResource MutedTextBrush}"
                                                FontSize="11"
                                                TextWrapping="Wrap"

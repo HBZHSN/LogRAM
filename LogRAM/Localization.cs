@@ -86,8 +86,8 @@ public sealed class LocalizedStrings
 
     public string AdvancedTitle => T("高级搜索", "Advanced search");
     public string AdvancedHint => T(
-        "命中条件：包含任一“包含”关键词，且不包含任何“排除”关键词。仅支持 ASCII 关键词。",
-        "Match rule: contains any \"include\" keyword and none of the \"exclude\" keywords. ASCII keywords only.");
+        "命中条件：包含任一“包含”关键词，且不包含任何“排除”关键词。",
+        "Match rule: contains any \"include\" keyword and none of the \"exclude\" keywords.");
     public string IncludeLabel => T("包含任一（OR）", "Include any (OR)");
     public string AddIncludeButton => T("+ 添加包含", "+ Add include");
     public string ExcludeLabel => T("排除任一（NOT）", "Exclude any (NOT)");
@@ -134,7 +134,6 @@ public sealed class LocalizedStrings
 
     public string CannotSearchEmpty => T("请输入搜索条件。", "Please enter a search query.");
     public string CannotSearchNoKeyword => T("请至少填写一个包含或排除关键词。", "Please add at least one include or exclude keyword.");
-    public string CannotSearchAscii => T("高级搜索关键词仅支持 ASCII 字符。", "Advanced search keywords support ASCII characters only.");
     public string CannotJumpLine => T("请输入有效行号。", "Please enter a valid line number.");
 
     public string AssocNone => T("无", "None");

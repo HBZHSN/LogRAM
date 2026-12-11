@@ -961,13 +961,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var badTerm = includes.Concat(excludes).FirstOrDefault(term => !IsAsciiKeyword(term));
-        if (badTerm is not null)
-        {
-            await ShowErrorAsync(Loc.S.CannotSearchTitle, Loc.S.CannotSearchAscii);
-            return;
-        }
-
         SearchTextBox.Text = AdvancedSearchQuery.Format(includes, excludes);
         AdvancedSearchPopup.IsOpen = false;
         await StartSearchAsync();
@@ -976,19 +969,6 @@ public sealed partial class MainWindow : Window
     private void AdvancedSearchClose_Click(object sender, RoutedEventArgs e)
     {
         AdvancedSearchPopup.IsOpen = false;
-    }
-
-    private static bool IsAsciiKeyword(string term)
-    {
-        foreach (var ch in term)
-        {
-            if (ch > '\x7F')
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private void ThemeToggleButton_Checked(object sender, RoutedEventArgs e)
@@ -2361,15 +2341,6 @@ public sealed partial class MainWindow : Window
         AdvancedSearchQuery? advancedQuery = null;
         if (AdvancedSearchQuery.TryParse(pattern, out var parsedAdvanced))
         {
-            var badTerm = parsedAdvanced.Includes
-                .Concat(parsedAdvanced.Excludes)
-                .FirstOrDefault(term => !IsAsciiKeyword(term));
-            if (badTerm is not null)
-            {
-                await ShowErrorAsync(Loc.S.CannotSearchTitle, Loc.S.CannotSearchAscii);
-                return;
-            }
-
             advancedQuery = parsedAdvanced;
         }
 

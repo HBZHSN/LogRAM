@@ -171,12 +171,6 @@ internal sealed class AdvancedSearchForm : Form
             return;
         }
 
-        if (includes.Concat(excludes).Any(term => term.Any(ch => ch > '\x7F')))
-        {
-            MessageBox.Show(this, Loc.S.CannotSearchAscii, Loc.S.CannotSearchTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
         QueryText = AdvancedSearchQuery.Format(includes, excludes);
         DialogResult = DialogResult.OK;
         Close();
