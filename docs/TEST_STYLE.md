@@ -47,11 +47,11 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- 'C:\p
 
 ### AC-04 SSH 远程查看
 
-1. 在独立 GUI 和 NPP 选择 Python 或 Native，在隔离 Linux 主机上准备可读的五行样例。在 SSH 入口选择测试别名，用路径前缀定位并打开。切换方案后重新打开，核对两种方案，并确认重连沿用文档的选择。
+1. 在独立 GUI 和 NPP 选择 Python 或 Native，在隔离 Linux 主机上准备可读的五行样例。在 SSH 入口选择测试别名，用路径前缀定位并打开。切换方案后重新打开，核对两种方案，并确认重连沿用文档的选择。方案未设置为 Python 时默认请求 Native，底部状态栏应显示实际方案（`SSH：Native`）。使 Native 在隔离主机上不可用（例如把远端缓存中的 Native 程序路径替换为非空目录）：再次打开应自动回退 Python 且状态栏显示 `SSH：Python（Native 回退）`；恢复缓存后重新打开应再优先使用 Native。设置为 Python 时不尝试 Native，状态栏仅显示 `SSH：Python`。
 2. 使用 AC-01 的查询，预期得到同样的行号和上下文，状态区显示远端可用内存与工作进程占用。开启实时后从测试主机给样例追加 `ERROR appended` 一行，预期新增第 6 行命中。
 3. 模拟断线后点击刷新，确认能重新打开并查到三个匹配行。关闭标签，确认对应连接和远端工作进程退出。
 4. 用总回传体量超过 20 MiB（例如 2300 条各约 9.5 KiB 的匹配行，并在首、中、末批各放不同二次搜索标记）的隔离样例搜索。预期首批返回约 10 MiB（超过 1000 条但未达总数）、总数 2300。用滚轮或滚动条向下滚动，检查后续批次每批不超过约 10 MiB 并依次显示全部 2300 条，且行号连续、无重复。重新搜索回到首批后，在结果区按 `Ctrl+F` 搜索仅位于末批或横跨多批的关键词，点击「全部」，检查自动回传全部 2300 条结果并在右侧二次搜索栏展示完整命中。导出应覆盖当时已加载的结果。用超过单行 16 KiB 上限的匹配重复验证截断与分页。 [使用前提](../README.zh-CN.md#ssh-远程日志) · [IS-002](impl-spec/002-ssh-log.md)
-5. 用独立 SSH 账号或测试用的 `HOME` 确认首次创建 `~/.cache/logram-ssh/` 中对应文件，第二次连接时文件哈希和修改时间一致。替换该环境的缓存文件后重连，核对上传恢复。CLI 实际 SSH 自检使用 `sample.log` 和 `sample-other.log`，其中 `sample.log` 含 60 万行 INFO 与三行尾部样例，末行是 `ERROR last`，共两行包含 ERROR。设置 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST` 和 `LOGRAM_SSH_TEST_PATH` 指向该样例，再分别以 `LOGRAM_SSH_BACKEND=python` 和 `native` 运行 `--ssh-self-test`。
+5. 用独立 SSH 账号或测试用的 `HOME` 确认首次创建 `~/.cache/logram-ssh/` 中对应文件，第二次连接时文件哈希和修改时间一致。替换该环境的缓存文件后重连，核对上传恢复。CLI 实际 SSH 自检使用 `sample.log` 和 `sample-other.log`，其中 `sample.log` 含 60 万行 INFO 与三行尾部样例，末行是 `ERROR last`，共两行包含 ERROR。设置 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST` 和 `LOGRAM_SSH_TEST_PATH` 指向该样例，再分别在未设置 `LOGRAM_SSH_BACKEND`（默认 Native）、`LOGRAM_SSH_BACKEND=python` 时运行 `--ssh-self-test`；把 Native 缓存程序路径替换为非空目录后，未设置环境变量的运行应报告 Python 回退并仍通过，恢复后再次报告 Native。
 
 ### AC-05 本机 MCP 查询 SSH 日志
 
@@ -66,7 +66,7 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- 'C:\p
    ERROR id=42 code=500
    ```
 
-2. 给 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST`、`LOGRAM_SSH_TEST_PATH` 分别设置隔离配置文件、测试别名和 Linux 文件的绝对路径。分别以 `LOGRAM_SSH_BACKEND=python` 和 `native` 执行 `dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test`。
+2. 给 `LOGRAM_SSH_TEST_CONFIG`、`LOGRAM_SSH_TEST_HOST`、`LOGRAM_SSH_TEST_PATH` 分别设置隔离配置文件、测试别名和 Linux 文件的绝对路径。分别在未设置 `LOGRAM_SSH_BACKEND`（默认 Native 并在不可用时回退 Python）和 `LOGRAM_SSH_BACKEND=python`（直连 Python）时执行 `dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test`，并核对远程响应的 `sshBackend` 字段为实际方案。
 3. 自检调用 `search_log` 搜索第 2 至 5 行，检查过滤后总数为 2、返回第 2 行且附带第 1、3 行上下文。随后用 `read_log` 读第 4 行，检查复用连接。断开会话后再次读应重连。用 `list_open_logs` 和 `close_log` 确认关闭前可见、关闭后释放。 [调用示例](../LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 ## 构建 Native SSH 工作进程

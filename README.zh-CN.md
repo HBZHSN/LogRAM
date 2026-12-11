@@ -193,7 +193,7 @@ in(error,warning);notin(retry,ignored)
 
 ## SSH 远程日志
 
-1. 本机需要系统 OpenSSH 客户端（`ssh.exe`）。独立 GUI 在「设置 → SSH 方案」选择，Notepad++ 在 SSH 对话框内选择。默认 **Python**，远端需 Python 3.7+。**Native** 需要客户端包含与远端 Linux 架构和 glibc 兼容的工作进程。
+1. 本机需要系统 OpenSSH 客户端（`ssh.exe`）。独立 GUI 在「设置 → SSH 方案」选择，Notepad++ 在 SSH 对话框内选择。默认 **Native**，需要客户端包含与远端 Linux 架构和 glibc 兼容的工作进程；Native 不可用时该次连接自动回退 **Python**（远端需 Python 3.7+），每次新连接仍先尝试 Native，除非方案设置为 Python。底部状态栏显示当前实际使用的方案。
 2. 在 `%USERPROFILE%\.ssh\config` 配置主机。程序使用系统 `ssh.exe -F`，沿用端口、用户、IdentityFile、ProxyJump / ProxyCommand 等配置；主机列表也读取 `Include` 文件中的明确别名，可手动输入主机。
 3. 先在终端执行 `ssh 主机别名`，核对主机指纹，并配置密钥或 ssh-agent 登录。GUI 使用非交互认证，不弹出密码或密钥口令输入框。
 4. 点击独立 GUI 顶部 **SSH**，或在 Notepad++ 插件中点击工具栏 **SSH** / **Plugins → LogRAM → Open SSH log...**，选择主机，点击“连接 / 浏览”。连接后路径框支持实时前缀筛选（例如输入 `/var/log/a` 会在停止输入 250 ms 后列出 `/var/log/` 下以 `a` 开头的项）；也可以直接输入完整路径，`~` 表示远程用户主目录。
@@ -223,7 +223,7 @@ LogRAM-cli.exe app.log timeout --start-line 100000 --end-line 200000 --count-onl
 
 ## MCP 服务
 
-`LogRAM-mcp` 是供 AI 客户端（Claude Desktop、Codex、Cursor、VS Code 等）使用的 stdio MCP 服务。本地日志首次查询时加载到内存并复用。读取 Linux 日志时，可将 `ssh://主机别名/var/log/app.log` 作为 `path` 传给本机 MCP。MCP 沿用本机 OpenSSH 配置并默认使用 Python。在 MCP 进程环境设置 `LOGRAM_SSH_BACKEND=native` 可选用 Native。 [SSH 用法与回传限制](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
+`LogRAM-mcp` 是供 AI 客户端（Claude Desktop、Codex、Cursor、VS Code 等）使用的 stdio MCP 服务。本地日志首次查询时加载到内存并复用。读取 Linux 日志时，可将 `ssh://主机别名/var/log/app.log` 作为 `path` 传给本机 MCP。MCP 沿用本机 OpenSSH 配置，默认使用 Native，不可用时自动回退 Python。在 MCP 进程环境设置 `LOGRAM_SSH_BACKEND=python` 可直接使用 Python。 [SSH 用法与回传限制](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 提供以下只读工具：
 

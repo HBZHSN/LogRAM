@@ -31,3 +31,7 @@ MCP 服务由本机客户端通过 stdio 启动。收到 `ssh://` 路径时，MC
 保留会话级工作进程和现有 JSON 协议，客户端可以在 Python 和 Native 之间选择。Python 使用远端页缓存并持有行索引，Native 把本地 C# 日志引擎编译成 Linux 可执行文件，复用正文分块、编码、行索引、增量刷新和查询。Native 需要为远端架构和 glibc 构建配套程序，并在远端为正文与索引预留内存。 [Native 项目](../../LogRAM.SshWorker/LogRAM.SshWorker.csproj) · [远程规格](../impl-spec/002-ssh-log.md)
 
 远端缓存为 SSH 登录用户私有，每种工作进程在该主机保留一个程序。客户端构建提供预期 SHA-256，每次启动由远端校验。锁保护并发校验和安装，临时文件校验后原子替换，会话通过已校验的文件描述符启动工作进程。远端执行仍使用 OpenSSH 登录用户权限，连接关闭后解除文档占用，程序缓存留待下次连接。 [部署脚本](../../LogRAM/Remote/ssh_bootstrap.sh)
+
+## 2026-12-11 Native 默认与 Python 回退
+
+Native 复用本地引擎，实测暖态搜索快于 Python 方案且不要求远端 Python，因此改为默认：GUI/NPP 设置、MCP/CLI 环境变量未明确选 Python 时均先试 Native。Native 部署、启动或打开失败（架构、glibc、缓存目录、程序不可执行等）时，该次连接自动以 Python 重开同一路径；会话保留请求方案与实际方案，底部状态栏（MCP 响应为 `sshBackend` 字段）显示实际方案并在回退时注明。回退不回写设置，故每次新连接和重连仍先试 Native，用户显式选择 Python 后才直接使用 Python。代价是 Native 与 Python 同时不可用时多一次连接尝试，错误中合并呈现两次失败原因。 [实现规格](../impl-spec/002-ssh-log.md#失败与恢复) · [验证记录](../TASKS.md#t-010)

@@ -25,3 +25,7 @@
 ## 2026-12-11 SSH 方案
 
 用户要求在设置中提供现有 Python 方案与 Native 方案，Native 尽量复用本地引擎并接近本地运行和搜索效率。Python 调整块大小、支持多进程和 ASCII 快速匹配，首次打开只扫描一遍。两种方案每次连接核对程序哈希，命中缓存时继续复用。 [T-009](TASKS.md#t-009) · [ADR-001](ADR/001-ssh-remote-worker.md#2026-12-11-选择工作进程与复用远端程序)
+
+## 2026-12-11 SSH 默认方案调整
+
+用户要求 SSH 默认使用 Native，界面底部显示当前实际使用的方案；Native 有问题时自动回退 Python，且每次连接都先尝试 Native，除非设置明确为 Python；版本升级到 1.6.0，并更新本机 MCP 与 CLI 应用程序。 [T-010](TASKS.md#t-010) · [ADR-001](ADR/001-ssh-remote-worker.md#2026-12-11-native-默认与-python-回退)

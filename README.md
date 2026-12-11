@@ -195,7 +195,7 @@ in(error,warning);notin(retry,ignored)
 
 Both the standalone GUI (**SSH** button) and the Notepad++ plugin (**SSH** toolbar button or **Plugins → LogRAM → Open SSH log...**) browse and search remote Linux logs directly over SSH without downloading full files.
 
-1. Use Windows OpenSSH (`ssh.exe`) locally. Choose **Settings → SSH backend** in the standalone GUI, or **SSH backend** in the Notepad++ SSH dialog. **Python** is the default and requires Python 3.7+ on Linux. **Native** requires a bundled worker for the remote Linux architecture and glibc.
+1. Use Windows OpenSSH (`ssh.exe`) locally. Choose **Settings → SSH backend** in the standalone GUI, or **SSH backend** in the Notepad++ SSH dialog. **Native** is the default and requires a bundled worker for the remote Linux architecture and glibc. If Native is unavailable, that connection automatically falls back to **Python** (requires Python 3.7+ on Linux); each new connection tries Native first again unless you select Python. The bottom status bar shows the backend actually in use.
 2. Reads hosts from `%USERPROFILE%\.ssh\config` (including explicit aliases in `Include` files), honoring configured user, port, `IdentityFile`, `ProxyJump`, and `ProxyCommand`.
 3. Verify the host key and prepare key or `ssh-agent` authentication once in a terminal (`ssh HOST`). LogRAM uses non-interactive authentication and does not prompt for passwords or passphrases.
 4. Click **Connect / Browse** and filter remote entries as you type (`/var/log/a` lists entries in `/var/log/` starting with `a` after a 250 ms pause), or type a full path directly (`~` expands to the remote user's home directory).
@@ -223,7 +223,7 @@ Run `LogRAM-cli.exe --help` to see all options.
 
 ## MCP Server for AI Agents
 
-`LogRAM-mcp` is a **stdio Model Context Protocol (MCP) server** designed for AI coding agents (Claude Desktop, Codex, Cursor, VS Code, Windsurf, etc.). Local logs are loaded into RAM on first use. For Linux logs, pass `ssh://host-alias/var/log/app.log` as `path` to search and read through your local OpenSSH config. MCP defaults to Python. Set `LOGRAM_SSH_BACKEND=native` in the MCP process environment to use Native. [SSH examples and limits](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
+`LogRAM-mcp` is a **stdio Model Context Protocol (MCP) server** designed for AI coding agents (Claude Desktop, Codex, Cursor, VS Code, Windsurf, etc.). Local logs are loaded into RAM on first use. For Linux logs, pass `ssh://host-alias/var/log/app.log` as `path` to search and read through your local OpenSSH config. MCP defaults to Native and falls back to Python automatically if Native is unavailable. Set `LOGRAM_SSH_BACKEND=python` in the MCP process environment to use Python directly. [SSH examples and limits](LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 Available tools (all marked `readOnlyHint: true`, `destructiveHint: false`):
 

@@ -4,7 +4,7 @@
 
 ## 流程
 
-1. 独立 GUI 在设置中选择 SSH 方案，NPP 在 SSH 对话框中选择，默认 Python。打开时把方案写入文档目标，重连和更换编码沿用该方案。用新方案打开可重新选择同一路径。 [SSH 使用说明](../../README.zh-CN.md#ssh-远程日志) · [适配器](../../LogRAM/SshLogDocument.cs)
+1. 独立 GUI 在设置中选择 SSH 方案，NPP 在 SSH 对话框中选择，默认 Native。文档目标记录请求方案（设置值），会话另记录实际运行方案：请求 Native 且连接或打开失败时自动改用 Python 回退，该文档之后重连仍先尝试 Native，除非设置已改为 Python。底部状态栏显示实际方案，发生回退时同时注明。重连和更换编码沿用请求方案。用新方案打开可重新选择同一路径。 [SSH 使用说明](../../README.zh-CN.md#ssh-远程日志) · [适配器](../../LogRAM/SshLogDocument.cs) · [会话](../../LogRAM/SshSession.cs)
 2. 从 OpenSSH 配置选择主机，经 `ssh -F` 以批处理模式连接，沿用主机身份、认证和跳转配置。连接启动时远端返回所需工作进程类型，客户端提供配套程序的 SHA-256。远端在 `~/.cache/logram-ssh/` 校验已有文件，仅在缺失或不匹配时接收程序。每种类型使用独立锁，上传写入同目录临时文件，校验通过后原子替换。启动前固定已校验的文件描述符，以支持不同版本同时连接。 [会话](../../LogRAM/SshSession.cs) · [部署脚本](../../LogRAM/Remote/ssh_bootstrap.sh)
 3. 用户浏览目录或输入路径。`list` 支持路径前缀，最多返回 1000 项。`open` 以登录用户权限只读打开普通文件，检查内存后建立索引。`SshLogDocument` 将元数据、页、结果和 `refresh` 状态适配到共用文档接口。 [适配器](../../LogRAM/SshLogDocument.cs) · [Python](../../LogRAM/Remote/ssh_agent.py) · [Native](../../LogRAM.SshWorker/RemoteLog.cs)
 4. 原文读取使用行号，查询和追加索引在远端执行。客户端使用返回的匹配行号跳转原文。关闭标签或退出释放该 SSH 会话和远端文件，程序缓存供后续连接复用。 [文档接口](../../LogRAM.Core/ILogDocument.cs) · [领域规则](../DOMAIN.md#规则)
@@ -30,11 +30,12 @@
 
 ## 本机 MCP
 
-`search_log` 与 `read_log` 接收 `ssh://主机别名/绝对路径`。MCP 默认 Python，设置进程环境变量 `LOGRAM_SSH_BACKEND=native` 可使用 Native。MCP 按 URI 缓存会话，远端路径保留大小写。同一个 URI 后续可用于读取、显式刷新和 `close_log`。轮转、截断或会话退出后，MCP 在相应调用时重新打开。远程查询按原文行号合并重叠上下文，回传优先保留匹配行。预算不足时以 `truncated` 提示，客户端可通过 `read_log` 读取所需片段。 [服务实现](../../LogRAM-mcp/McpServer.cs) · [调用示例](../../LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
+`search_log` 与 `read_log` 接收 `ssh://主机别名/绝对路径`。MCP 默认 Native，Native 不可用时自动回退 Python；设置进程环境变量 `LOGRAM_SSH_BACKEND=python` 可直接使用 Python。远程文档的工具响应与 `list_open_logs` 条目以 `sshBackend` 返回实际方案（`native`/`python`，本地文档为 `null`）。MCP 按 URI 缓存会话，远端路径保留大小写。同一个 URI 后续可用于读取、显式刷新和 `close_log`。轮转、截断或会话退出后，MCP 在相应调用时重新打开。远程查询按原文行号合并重叠上下文，回传优先保留匹配行。预算不足时以 `truncated` 提示，客户端可通过 `read_log` 读取所需片段。 [服务实现](../../LogRAM-mcp/McpServer.cs) · [调用示例](../../LogRAM-mcp/README.md#read-a-remote-linux-log-through-ssh)
 
 ## 失败与恢复
 
 - 主机验证失败、登录失败、缓存不可写或无法启动所选工作进程时连接报错。修正配置或选用该主机支持的方案后可重新打开。传输中断或 SHA-256 校验失败保留旧缓存。内存不足时拒绝本次工作，索引在构建成功后才生效。 [会话](../../LogRAM/SshSession.cs) · [部署脚本](../../LogRAM/Remote/ssh_bootstrap.sh)
+- 请求 Native 时，部署/启动（`SshSession.ConnectAsync`）或随后打开文件（`SshLogDocument.OpenAsync`）失败均自动以 Python 新开连接重试同一路径与编码；两种方案都失败时返回合并的两次错误。用户取消（令牌已取消）不触发回退。回退只决定本次会话的实际方案，不改写设置中的请求方案，因此下一次新连接或重连仍先试 Native（设置明确为 Python 时除外，包括 MCP/CLI 环境变量 `LOGRAM_SSH_BACKEND=python`）。会话存续期间的后续失败不中途切换工作进程，关闭或重连后重新按请求方案尝试。 [连接](../../LogRAM/SshSession.cs) · [打开](../../LogRAM/SshLogDocument.cs)
 - 断线后通过刷新重连并重新索引。独立 GUI 对实时截断尝试重开，NPP 暂停实时并提示刷新。已断开的远端内存状态显示为不可用。 [GUI](../../LogRAM/MainWindow.xaml.cs) · [NPP 查看器](../../LogRAM.Npp.Viewer/ViewerForm.cs)
 
 ## 验收

@@ -219,3 +219,32 @@
 | `%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe` | Python 和 Native `--self-test` 均通过。另以 stdio 验证 `initialize`、`tools/list`、搜索、缓存读取和关闭。 `codex mcp get logram` 确认仍指向该安装位置。 |
 
 真实 SSH 复验使用 WSL2 Ubuntu 24.04 的隔离 OpenSSH 与测试样例。部署时已经运行的 Codex 会话保留原 MCP 进程，后续启动将读取新安装文件。
+
+### T-010
+
+2026-12-11 SSH 默认改为 Native 并增加失败回退：未明确设置为 Python 时每次连接先试 Native，部署/启动或打开失败自动以 Python 重开同一路径（下次连接仍先试 Native）；独立 GUI 底部状态栏与 NPP 底部状态条显示当前实际方案，回退时注明“Native 回退”，MCP 远程响应新增 `sshBackend` 字段。版本升级到 1.6.0（五个托管项目、Notepad++ 插件 `Version.rc` 与 MCP `server.json`，对齐 1.5.0 先例），并更新本机 GUI、CLI 与 MCP 安装文件。 [用户需求](INTAKE.md#2026-12-11-ssh-默认方案调整) · [实现规格](impl-spec/002-ssh-log.md) · [ADR-001](ADR/001-ssh-remote-worker.md#2026-12-11-native-默认与-python-回退)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`、Python 3.14.3，以及 Docker Desktop 中的隔离容器（`python:3.11-slim`，Debian Linux x86_64、OpenSSH、Python 3.11.18，经回环端口映射访问；60 万行样例含三行尾部样例，末行 `ERROR last`）。WSL 隔离 SSH 因其网络命名空间仅回环可用而放弃，改用该容器方案，验证后已移除测试容器与镜像。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` | 6 个项目通过，0 错误、0 警告。 |
+| `python -B scripts/test_ssh_agent.py` | 15 项通过，跳过 1 项 Linux 多进程项。 |
+| CLI `--ssh-self-test`、MCP `--self-test`、NPP 查看器 `--self-test` 与 `--ui-self-test`（本机构建） | 均通过，含 Native 默认与底部方案显示断言。 |
+| GUI `--ssh-ui-self-test <临时目录>` | 通过。截图核对底部在 1100px 与 820px 宽度下实际方案完整可见（本机 Python 工作进程冒充 Native 回退后的文档显示 `SSH：Python（Native 回退）`）。 |
+| Docker 真实 SSH，CLI 未设置 `LOGRAM_SSH_BACKEND` | 报告 `Native worker cache` 并通过配置、分页、搜索续页与缓存复用检查。 |
+| Docker 真实 SSH，CLI `LOGRAM_SSH_BACKEND=python` | 报告 `Python worker cache` 并通过同一套检查，确认设置 Python 时不尝试 Native。 |
+| Docker 真实 SSH，把远端 Native 缓存程序路径替换为非空目录后未设置环境变量运行 CLI 与 MCP 自检 | CLI 报告 `Python worker cache (Native fallback)` 并通过；MCP 搜索、上下文、缓存、重连与关闭通过（自检同时断言 `sshBackend` 为实际方案）。 |
+| 恢复远端 Native 缓存后再次未设置环境变量运行 CLI 与 MCP 自检 | 均再次报告/使用 Native 并通过，确认每次连接先试 Native。 |
+
+#### 本机部署
+
+2026-12-11 将当前检出构建为 1.6.0（设置页与文件版本均为 1.6.0.0）：CLI、MCP 使用既有 `win-x64` 发布配置，GUI 使用单文件兼容参数，产物文件版本均为 `1.6.0.0`。四处安装文件与各自发布包 SHA-256 一致，原文件在各自目录备份为 `*-1.5.1-20261211-133039.exe.bak`（MCP 经 `scripts/install-mcp.ps1` 安装，先把运行中的旧文件移为备份，旧 MCP 进程保留到客户端重启，后续启动读取新文件）。
+
+| 安装位置 | 从安装路径复验 |
+| --- | --- |
+| `C:\Program Files\LogRAM\LogRAM.exe` | `--ssh-self-test` 与 `--ssh-ui-self-test <临时目录>` 退出码均为 0。 |
+| `%USERPROFILE%\.local\bin\LogRAM-cli.exe` 与 `C:\Program Files\LogRAM\LogRAM-cli.exe` | 两处 `--ssh-self-test` 均通过，PATH 入口为用户目录。 |
+| `%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe` | `--self-test` 通过；stdio `initialize` 返回版本 `1.6.0`，`tools/list` 含四个工具；`codex mcp get logram` 仍指向该安装位置。 |
+
+已保存的 SSH 方案设置保持不变（显式选 Python 的用户仍直接使用 Python），未保存该字段的设置在本次升级后默认为 Native。待验证项：Notepad++ 便携宿主集成回归、真实 Linux arm64 主机，以及 Native 已连接但打开阶段才失败的回退路径（本次真实 SSH 验证覆盖连接/部署阶段回退，打开阶段回退与连接层共用同一重试路径）。GitHub 1.6.0 发布资产、NuGet/官方 MCP Registry、winget/Scoop 清单与官网下载版本本次未更新，仍指向已发布的 1.5.0。
