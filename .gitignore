@@ -28,3 +28,4 @@ scripts/update-local.ps1
 # Generated static site & local packaging outputs
 site/_site/
 artifacts/
+.vscode/
