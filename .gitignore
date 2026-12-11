@@ -22,6 +22,9 @@ project.lock.json
 # Local planning notes
 VISIBILITY_OPTIMIZATION_LIST.md
 
+# Local one-click version/update + install script (personal, not tracked)
+scripts/update-local.ps1
+
 # Generated static site & local packaging outputs
 site/_site/
 artifacts/
