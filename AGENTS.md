@@ -9,6 +9,11 @@
 | SSH 进程、协议、内存预算或远程浏览 | [架构](docs/ARCHITECTURE.md) · [SSH 决策](docs/ADR/001-ssh-remote-worker.md) · [SSH 实现规格](docs/impl-spec/002-ssh-log.md) |
 | WPF 或 Notepad++ 界面 | [界面规范](docs/FRONTEND_STYLE.md) · [组件索引](docs/COMPONENTS.md) · [插件用法](LogRAM.Npp/README.md) |
 | 宿主接管、测试或发布 | [宿主决策](docs/ADR/002-notepad-host-worker.md) · [复验步骤](docs/TEST_STYLE.md) · [历史宿主验证](LogRAM.Npp/VALIDATION.md) |
+| 版本升级 | [唯一版本源](Directory.Build.props) · [升版脚本](scripts/bump-version.ps1) |
+
+## 版本维护
+
+产品版本号唯一来源是根目录 [Directory.Build.props](Directory.Build.props) 的 `<Version>`，各 .csproj 不再写 `<Version>`。升版只运行 `scripts/bump-version.ps1`（默认递增 Patch，`-Minor` 递增次版本，`-Version x.y.z` 指定版本，`-CheckOnly` 只校验漂移），不要手工散改多处。程序集、SSH Python 工作进程嵌入副本与 NPP 插件 `Version.rc` 均在构建时由该版本派生；MCP `.mcp/server.json` 由脚本同步且构建时校验一致。官网与 README、`packaging/` 清单中的版本是“已发布版本”指针，仅在正式发布到 GitHub Release 时更新（官网 Pages 工作流自动取最新 Release）；历史基线与复验记录中的版本为当时事实，不回改。
 
 开始改动时根据任务核对用户可观察的结果、兼容性和选用的验收环境。影响进程、信任、部署或协议边界的取舍记入 ADR。跨入口的复杂流程和契约变更用实现规格记录调用关系、异常恢复和复验。 [ADR 模板](docs/ADR/_TEMPLATE.md) · [实现规格模板](docs/impl-spec/_TEMPLATE.md)
 

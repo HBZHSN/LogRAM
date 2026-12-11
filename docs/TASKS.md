@@ -268,3 +268,23 @@
 2026-12-11 以 `scripts/update-local.ps1 -Version 1.6.1` 将四个托管项目与 NPP 查看器、`Version.rc`、`server.json`、MCP 版本回退值和 MCP README 示例版本同步到 1.6.1，发布并安装 GUI、CLI 与 MCP。四处安装文件的文件版本均为 `1.6.1.0`，CLI 与 MCP 的 SHA-256 与发布产物一致（CLI `3DAB1660…`、MCP `C9213095…`、GUI `F723DEF6…`）。旧文件备份为同目录 `*-1.6.0-20261211-135717.exe.bak`。脚本的安装后自检（两个 CLI 路径的 `--ssh-self-test`、MCP `--self-test` 与 stdio `initialize`/`tools/list`、GUI `--ssh-self-test` 与 `--ssh-ui-self-test`）全部通过。运行中的旧 GUI/MCP 进程在替换时已改名备份，下次启动读取新文件。安装路径 CLI 对同一合成样例以 `-s 委托失败 --count-only` 端到端（含载入）返回 22 条，约 282 ms。
 
 待验证项：真实远程 Linux OpenSSH 主机上的 Python 中文搜索与 Notepad++ 便携宿主集成回归本次未执行；GitHub 1.6.1 发布资产、NuGet/官方 MCP Registry、winget/Scoop 清单与官网下载版本本次未更新，仍指向已发布的 1.5.0。
+
+### T-012
+
+2026-12-11 将产品版本号收敛为单一来源：根目录新增 `Directory.Build.props` 作为唯一版本源（当前 1.6.2），删除五个托管项目各自的 `<Version>`（`LogRAM.SshWorker` 也随之统一）。构建时派生：全部程序集版本由 MSBuild 自动导入；SSH Python 工作进程改为模板文件，`LogRAM.Core` 构建时将 `__LOGRAM_VERSION__` 替换为该版本后嵌入（源文件不再写死版本，`scripts/test_ssh_agent.py` 改为校验模板占位符与唯一版本源）；NPP 插件由 CMake 读取该版本生成 `Version.rc`（模板 `Version.rc.in`，`-DLOGRAM_VERSION` 可覆盖），`Plugin.cpp` 的 About 文本改由同一变量编译期注入（原写死 1.4.0）；MCP `.mcp/server.json` 由新增的 `scripts/bump-version.ps1` 同步（程序集版本回退值改 `unknown`，MCP README 示例改用不带版本与通配符），`LogRAM-mcp` 构建时校验 `server.json` 与唯一版本源一致。`scripts/build-npp.ps1`、`benchmarks/run-benchmark.ps1` 改从唯一版本源/构建产物取版本；官网 `site/build.py` 默认跟随唯一版本源、可用 `LOGRAM_RELEASE_VERSION` 覆盖，页面中写死的 1.5.0 改为模板变量，Pages 工作流新增“发布 Release 时触发构建并自动取最新正式 Release 版本”。本地个人脚本 `scripts/update-local.ps1`（gitignore，不入仓）改为委托 `bump-version.ps1`。工作区原有未提交的 SSH 工作进程版本核对改动保持原样，提交时仅纳入本任务的版本相关变更。 [维护指南](../AGENTS.md#版本维护) · [复验命令](TEST_STYLE.md#已有自检命令)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`、Python `3.14.3`、CMake `3.29.2` 与 MinGW-w64 g++ `13.2.0`（仓库路径含 `#`，MinGW 构建在无 `#` 的临时副本目录验证）。
+
+| 命令 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` | 6 个项目通过，0 错误、0 警告；六个程序集文件版本均为 `1.6.2.0`，Core 中间目录生成的 `ssh_agent.py` 为 `WORKER_VERSION = "1.6.2"`。 |
+| `.\scripts\bump-version.ps1 -CheckOnly` | 通过；人为把 `server.json` 改为 `0.0.0` 后被检出漂移，再以 `-Version 1.6.2` 修复并复验通过。 |
+| `dotnet build LogRAM-mcp/LogRAM-mcp.csproj -c Release -p:Version=9.9.9` | 按预期被 `server.json` 一致性校验拦截并报错。 |
+| `python -B scripts/test_ssh_agent.py` | 17 项通过，跳过 1 项 Linux 多进程项。 |
+| CLI `--ssh-self-test`、MCP `--self-test`、NPP 查看器 `--self-test` 与 `--ui-self-test`、GUI `--ssh-ui-self-test <临时目录>` | 均通过（含嵌入生成的工作进程版本核对）。 |
+| CMake MinGW 构建 `LogRAM.Npp`（临时副本目录） | `LogRAM.Npp.dll` 文件版本与产品版本均为 `1.6.2`，路由自检通过；`-DLOGRAM_VERSION=9.9.9` 时生成资源为 `9,9,9,0`。 |
+| `dotnet pack LogRAM-mcp/LogRAM-mcp.csproj -c Release -o artifacts/nuget` | 生成 `LogRAM.Mcp.1.6.2.nupkg`，包内 `.mcp/server.json` 两个版本字段均为 `1.6.2`。 |
+| `python -B site/build.py`（默认与 `LOGRAM_RELEASE_VERSION=1.5.0`） | 均生成 22 页；默认跟随 `1.6.2` 且生成 HTML 无残留 `1.5.0`，设环境变量时跟随指定已发布版本。 |
+| `.\scripts\update-local.ps1 -VersionOnly -Version 1.6.2`、各改动脚本语法解析 | 通过（0 解析错误）；基准脚本版本派生取构建程序集 `1.6.2`。 |
+
+待验证项：NPP 便携宿主实机回归（`scripts/test-npp.ps1`）与 MSVC 生成器构建（x86/arm64）本次未执行，真实远程 Linux OpenSSH 主机上的生成工作进程联调沿用此前隔离容器方案后续复验；GitHub Pages 工作流的“最新 Release”解析未在 Actions 实跑（本地以环境变量覆盖同等路径验证）；README 与 winget/Scoop 清单仍指向已发布的 1.5.0，正式发布 1.6.2 时再更新（见 T-010/T-011 待验证项）。

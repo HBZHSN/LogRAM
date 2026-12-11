@@ -85,6 +85,7 @@ sh scripts/build-ssh-worker.sh linux-arm64
 桌面目标为 Windows .NET 8，共用引擎和 Native 工作进程目标为跨平台 .NET 8。解决方案构建采用能读取 `LogRAM.slnx` 的 SDK，本机协议自检需要 Python。默认本机自检使用临时样例。`LOGRAM_SSH_TEST_CONFIG` 未设置时，CLI 的 SSH 自检在本机启动 Python 工作进程并验证协议。
 
 ```powershell
+.\scripts\bump-version.ps1 -CheckOnly
 dotnet build LogRAM.slnx -c Release -p:Platform=x64
 python -B scripts/test_ssh_agent.py
 dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release --no-build -- --ssh-self-test
