@@ -10,6 +10,7 @@
 | WPF 或 Notepad++ 界面 | [界面规范](docs/FRONTEND_STYLE.md) · [组件索引](docs/COMPONENTS.md) · [插件用法](LogRAM.Npp/README.md) |
 | 宿主接管、测试或发布 | [宿主决策](docs/ADR/002-notepad-host-worker.md) · [复验步骤](docs/TEST_STYLE.md) · [历史宿主验证](LogRAM.Npp/VALIDATION.md) |
 | 版本升级 | [唯一版本源](Directory.Build.props) · [升版脚本](scripts/bump-version.ps1) |
+| 发布新版本（升版/Release/NPP/本地更新） | [发布 skill](.agents/skills/logram-release/SKILL.md) · [版本维护](#版本维护) |
 
 ## 版本维护
 
