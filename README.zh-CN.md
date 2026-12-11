@@ -191,6 +191,8 @@ Notepad++/plugins/LogRAM.Npp/
 in(error,warning);notin(retry,ignored)
 ```
 
+包含与排除关键词可为任意文本，包括中文、Emoji 与全角标点；可视化弹窗生成的语法会自动转义关键词中的 `, ; ( ) \`，手写时也可用 `\,`、`\;`、`\(`、`\)`、`\\` 表示这些字符。
+
 ## SSH 远程日志
 
 1. 本机需要系统 OpenSSH 客户端（`ssh.exe`）。独立 GUI 在「设置 → SSH 方案」选择，Notepad++ 在 SSH 对话框内选择。默认 **Native**，需要客户端包含与远端 Linux 架构和 glibc 兼容的工作进程；Native 不可用时该次连接自动回退 **Python**（远端需 Python 3.7+），每次新连接仍先尝试 Native，除非方案设置为 Python。底部状态栏显示当前实际使用的方案。

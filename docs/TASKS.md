@@ -288,3 +288,21 @@
 | `.\scripts\update-local.ps1 -VersionOnly -Version 1.6.2`、各改动脚本语法解析 | 通过（0 解析错误）；基准脚本版本派生取构建程序集 `1.6.2`。 |
 
 待验证项：NPP 便携宿主实机回归（`scripts/test-npp.ps1`）与 MSVC 生成器构建（x86/arm64）本次未执行，真实远程 Linux OpenSSH 主机上的生成工作进程联调沿用此前隔离容器方案后续复验；GitHub Pages 工作流的“最新 Release”解析未在 Actions 实跑（本地以环境变量覆盖同等路径验证）；README 与 winget/Scoop 清单仍指向已发布的 1.5.0，正式发布 1.6.2 时再更新（见 T-010/T-011 待验证项）。
+
+### T-013
+
+2026-12-11 高级搜索取消 ASCII 限制，关键词支持任意字符：删除独立 GUI 弹窗运行与搜索框直接输入的 ASCII 校验、NPP 弹窗的 ASCII 校验和双语相关提示。底层本地、Native 与 Python SSH 此前已按 [T-011](TASKS.md#t-011) 以精确字节、ASCII 忽略大小写字节、无大小写锚点预筛选加解码验证或逐行解码支持 Unicode，本次放开界面层后，中文、中英文混合、Emoji、西里尔等非 ASCII 大小写字符和全角标点均可作包含/排除关键词，区分大小写保持精确语义。同时给 `in(...);notin(...)` 语法增加反斜杠转义（`\`、`,`、`;`、`(`、`)`）：弹窗收集的任意关键词经 `AdvancedSearchQuery.Format` 生成文本、`TryParse` 解析往返不被分隔符拆错，手写转义同样有效，无特殊字符的旧查询格式与解析不变。本任务随在途的 1.6.2（[T-012](TASKS.md#t-012) 唯一版本源），未再升版，本机安装未更新。 [需求记录](INTAKE.md#2026-12-11-高级搜索全字符支持) · [搜索策略](impl-spec/001-local-log.md#搜索策略) · [领域规则](DOMAIN.md#规则)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`（目标 `net8.0` / `net8.0-windows`）和本机 Python。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` | 6 个项目通过，0 错误、0 警告（含本次全部改动的编译）。 |
+| `python -B scripts/test_ssh_agent.py` | 17 项通过，跳过 1 项 Linux 多进程项。新增西里尔字母与 Emoji 组合词条、含 `,` / `;` 与全角标点的词条断言。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --self-test` | 通过。新增中文、西里尔字母、Emoji、全角标点高级搜索，以及含 `, ; ( ) \` 的词条经 `Format` 往返、转义手写查询和 `Format`/`TryParse` 全词条往返断言。 |
+| 同程序 `--ui-self-test` | 通过。新增 WinForms 高级搜索弹窗提交非 ASCII 与转义分隔符关键词的断言。 |
+| `dotnet LogRAM-cli/bin/Release/net8.0/LogRAM-cli.dll --ssh-self-test`、`dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test` | 均通过。 |
+| CLI 端到端样例（转义、非 ASCII 大小写、中文 `--any`） | `in(值a\,b,中文错误);notin(失败)` 命中第 1 行，`in(москва)` 命中西里尔行，`--any 委托失败` 的 JSON `matchCount` 为 1，均为预期。 |
+| `.\scripts\bump-version.ps1 -CheckOnly` | 通过，当前版本 1.6.2 与唯一版本源一致。 |
+
+待验证项：独立 GUI `--ssh-ui-self-test <临时目录>` 本次在提交前快照上复跑时失败于工作区另一在途搜索滚动条改动的新增断言，且其后该改动一度处于编译中间状态（与本任务无关的 `RenderPinMarkers` 重载错误），未能单独跑通本任务新增的中文高级搜索直搜与弹窗提交断言（编译已随解决方案构建通过）；其后同一混合工作区（在途滚动条改动 T-014 与本任务断言同树）复跑该自检已通过，含上述断言，待两项改动分别提交后在干净树上复跑确认。NPP 便携宿主集成回归与真实远程 Linux OpenSSH 主机联调本次未执行（SSH 协议未变，Python 工作进程匹配器由本地协议测试覆盖）。

@@ -191,6 +191,8 @@ Advanced search supports visual include/exclude terms or the inline syntax:
 in(error,warning);notin(retry,ignored)
 ```
 
+Include and exclude keywords may be any text, including Chinese, emoji and fullwidth punctuation. The visual dialog escapes `, ; ( ) \` in the generated syntax; when typing manually, `\,`, `\;`, `\(`, `\)` and `\\` produce those literal characters.
+
 ## SSH Remote Log Viewer
 
 Both the standalone GUI (**SSH** button) and the Notepad++ plugin (**SSH** toolbar button or **Plugins → LogRAM → Open SSH log...**) browse and search remote Linux logs directly over SSH without downloading full files.
