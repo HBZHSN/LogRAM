@@ -103,6 +103,83 @@ internal static class SelfTest
             File.WriteAllText(gbkPath, "信息\n中文错误\n", Encoding.GetEncoding(936));
             using var gbk = new LogSession(LogFileDocument.Open(gbkPath, LogTextEncoding.Gbk));
             Check(await gbk.SearchAsync("错误", false, true, default) == 1 && gbk.GetSourceLineText(2) == "中文错误", "GBK");
+            Check(await gbk.SearchAsync("错误", false, false, default) == 1, "GBK ignore-case Chinese candidate");
+            Check(await gbk.SearchAsync("中文错误", false, false, default) == 1, "GBK ignore-case full Chinese candidate");
+
+            // GBK trail bytes in the ASCII letter range must not produce byte-scan false positives.
+            var gbkTrailPath = Path.Combine(directory, "gbk-trail.log");
+            var gbkTrailBytes = new List<byte>();
+            gbkTrailBytes.AddRange(Encoding.GetEncoding(936).GetBytes("丄"));
+            gbkTrailBytes.Add((byte)'\n');
+            gbkTrailBytes.AddRange(Encoding.GetEncoding(936).GetBytes("错误a ERROR委托"));
+            gbkTrailBytes.Add((byte)'\n');
+            gbkTrailBytes.AddRange(Encoding.GetEncoding(936).GetBytes("ERROR委托失败"));
+            File.WriteAllBytes(gbkTrailPath, gbkTrailBytes.ToArray());
+            using var gbkTrail = new LogSession(LogFileDocument.Open(gbkTrailPath, LogTextEncoding.Gbk));
+            Check(gbkTrail.GetSourceLineText(1) == "丄", "GBK trail-byte fixture line");
+            Check(await gbkTrail.SearchAsync("a", false, false, default) == 1 && gbkTrail.MatchLine(0) == 2,
+                "GBK ASCII trail byte is not a match");
+            Check(await gbkTrail.SearchAsync("error委托", false, false, default) == 2, "GBK mixed ASCII+Chinese candidate");
+            Check(await gbkTrail.SearchAsync("ERROR委托失败", false, false, default) == 1 && gbkTrail.MatchLine(0) == 3,
+                "GBK mixed exact phrase candidate");
+            Check(await gbkTrail.SearchAsync("in(error委托);notin(失败)", false, false, default) == 1 && gbkTrail.MatchLine(0) == 2,
+                "GBK advanced mixed candidate with exclude");
+
+            var fastPath = Path.Combine(directory, "fastpath.log");
+            await File.WriteAllTextAsync(fastPath,
+                "ERROR 委托失败 id=002049\n" +
+                "error委托成功\n" +
+                "成交回报 资金不足 😀123\n" +
+                "Échec失败完成\n" +
+                "échec失败\n" +
+                "Москва\n" +
+                "москва тест\n" +
+                "订单号=123 成交\n" +
+                "订单号=abc 成交\n" +
+                "错误 ERROR 委托失败\n",
+                new UTF8Encoding(false));
+            var fastDocument = LogFileDocument.Open(fastPath, LogTextEncoding.Utf8);
+            using (var fastSession = new LogSession(fastDocument))
+            {
+                Check(await fastSession.SearchAsync("委托失败", false, false, default) == 2 &&
+                    fastSession.MatchLine(0) == 1 && fastSession.MatchLine(1) == 10, "ignore-case Chinese exact-bytes fast path");
+                Check(await fastSession.SearchAsync("error委托", false, false, default) == 1 &&
+                    fastSession.MatchLine(0) == 2, "ignore-case mixed ASCII+Chinese fast path");
+                Check(await fastSession.SearchAsync("ERROR 委托失败", false, false, default) == 2, "mixed phrase with space");
+                Check(await fastSession.SearchAsync("委托失败", false, true, default) == 2, "case-sensitive Chinese");
+                Check(await fastSession.SearchAsync("😀123", false, false, default) == 1 &&
+                    fastSession.MatchLine(0) == 3, "emoji+digits ignore-case fast path");
+                Check(await fastSession.SearchAsync("002049", false, false, default) == 1, "digits ignore-case fast path");
+                Check(await fastSession.SearchAsync("Échec失败", false, false, default) == 2 &&
+                    fastSession.MatchLine(0) == 4 && fastSession.MatchLine(1) == 5, "non-ASCII cased term with caseless anchor");
+                Check(await fastSession.SearchAsync("москва", false, false, default) == 2 &&
+                    fastSession.MatchLine(0) == 6 && fastSession.MatchLine(1) == 7, "non-ASCII cased term decode fallback semantics");
+                Check(await fastSession.SearchAsync("in(委托失败,资金不足);notin(成功)", false, false, default) == 3 &&
+                    fastSession.MatchLine(0) == 1 && fastSession.MatchLine(1) == 3 && fastSession.MatchLine(2) == 10,
+                    "advanced Chinese terms fast path");
+                Check(await fastSession.SearchAsync("in(error);notin(成功)", false, false, default) == 2 &&
+                    fastSession.MatchLine(0) == 1 && fastSession.MatchLine(1) == 10, "advanced ASCII include with Chinese exclude");
+                Check(await fastSession.SearchAsync("订单号=\\d+", true, false, default) == 1 &&
+                    fastSession.MatchLine(0) == 8, "regex Chinese literal prefilter");
+                Check(await fastSession.SearchAsync("委托失败|资金不足", true, false, default) == 3 &&
+                    fastSession.MatchLine(0) == 1 && fastSession.MatchLine(1) == 3 && fastSession.MatchLine(2) == 10,
+                    "regex Chinese alternation prefilter");
+                Check(await fastSession.SearchAsync("ERROR|成交", true, false, default) == 6, "regex ASCII alternation prefilter");
+
+                var rangeLines = new List<long>();
+                await fastDocument.SearchLinesAsync(2, 4, "委托", false, false,
+                    batch => { foreach (var result in batch) rangeLines.Add(result.LineNumber); }, default);
+                Check(rangeLines.SequenceEqual(new long[] { 2 }), "line-range Chinese search");
+                var rangeRegexLines = new List<long>();
+                await fastDocument.SearchLinesAsync(1, 10, "订单号=\\d+", true, false,
+                    batch => { foreach (var result in batch) rangeRegexLines.Add(result.LineNumber); }, default);
+                Check(rangeRegexLines.SequenceEqual(new long[] { 8 }), "line-range regex Chinese literal");
+
+                Check(await fastSession.SearchAsync("in(委托,成交)", false, false, default) == 6, "primary search before secondary Chinese find");
+                Check(fastSession.UpdateResultFindMatches("委托失败", caseSensitive: false) == 2, "secondary find Chinese matcher");
+                Check(fastSession.UpdateResultFindMatches("委托失败", caseSensitive: true) == 2, "secondary find Chinese case-sensitive matcher");
+            }
+
             var settingsPath = Path.Combine(directory, "settings.json");
             var settings = ViewerSettings.Load(settingsPath);
             ViewerSettings.Remember(settings.RecentFiles, path);

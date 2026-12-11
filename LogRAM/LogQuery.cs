@@ -90,7 +90,7 @@ public static class LogQueryEngine
         }
         else if (any.Length > 0 || excludes.Length > 0)
         {
-            if (CanUseAdvancedSearch(any, excludes))
+            if (CanUseAdvancedSearch(document, any, excludes, query.CaseSensitive))
             {
                 void OnBatch(IReadOnlyList<LogSearchResult> batch) => AcceptBatch(batch, coreHandledAnyAndExclude: true);
                 if (fullFile)
@@ -173,8 +173,12 @@ public static class LogQueryEngine
             .ToArray() ?? Array.Empty<string>();
     }
 
-    private static bool CanUseAdvancedSearch(IEnumerable<string> includes, IEnumerable<string> excludes)
+    private static bool CanUseAdvancedSearch(
+        LogFileDocument document,
+        IEnumerable<string> includes,
+        IEnumerable<string> excludes,
+        bool caseSensitive)
     {
-        return includes.Concat(excludes).All(term => term.All(ch => ch <= '\x7F'));
+        return includes.Concat(excludes).All(term => document.SupportsAdvancedByteSearch(term, caseSensitive));
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -231,19 +232,22 @@ public sealed class LogFileDocument : ILogDocument
         return new LineTextMatcher(_encoding, pattern, caseSensitive);
     }
 
+    internal bool SupportsAdvancedByteSearch(string term, bool caseSensitive)
+    {
+        return CreatePlainSearchPlan(term, caseSensitive).Mode != PlainSearchMode.Decode;
+    }
+
     internal readonly struct LineTextMatcher
     {
         private readonly string _pattern;
-        private readonly byte[] _patternBytes;
-        private readonly bool _useExactBytes;
-        private readonly bool _needsDecode;
+        private readonly PlainSearchPlan _plan;
 
         internal LineTextMatcher(Encoding encoding, string pattern, bool caseSensitive)
         {
             _pattern = pattern;
-            _patternBytes = string.IsNullOrEmpty(pattern) ? Array.Empty<byte>() : encoding.GetBytes(pattern);
-            _needsDecode = !caseSensitive && ContainsNonAscii(_patternBytes);
-            _useExactBytes = caseSensitive || !ContainsAsciiLetter(_patternBytes);
+            _plan = string.IsNullOrEmpty(pattern)
+                ? new PlainSearchPlan(PlainSearchMode.Decode, Array.Empty<byte>(), null, true, caseSensitive)
+                : CreatePlainSearchPlan(encoding, encoding.CodePage == 936, pattern, caseSensitive);
         }
 
         internal bool Matches(LogFileDocument document, long lineNumber)
@@ -272,14 +276,16 @@ public sealed class LogFileDocument : ILogDocument
                 start = 3;
             }
 
-            if (_needsDecode)
+            return _plan.Mode switch
             {
-                return document.DecodeLine(start, next).Contains(_pattern, StringComparison.OrdinalIgnoreCase);
-            }
-
-            return _useExactBytes
-                ? document.ContainsBytes(start, next, _patternBytes)
-                : document.ContainsBytesAsciiIgnoreCase(start, next, _patternBytes);
+                PlainSearchMode.ExactBytes => document.ContainsBytes(start, next, _plan.PatternBytes),
+                PlainSearchMode.AsciiIgnoreCaseBytes => document.ContainsBytesAsciiIgnoreCase(start, next, _plan.PatternBytes),
+                PlainSearchMode.AnchorCandidate => (_plan.ScanCaseSensitive
+                        ? document.ContainsBytes(start, next, _plan.ScanBytes)
+                        : document.ContainsBytesAsciiIgnoreCase(start, next, _plan.ScanBytes)) &&
+                    document.DecodeLine(start, next).Contains(_pattern, _plan.Comparison),
+                _ => document.DecodeLine(start, next).Contains(_pattern, _plan.Comparison),
+            };
         }
     }
 
@@ -469,8 +475,8 @@ public sealed class LogFileDocument : ILogDocument
         }
 
         Regex? regex = null;
-        byte[]? patternBytes = null;
-        var plainIgnoreCaseNeedsDecode = false;
+        PlainSearchPlan? plan = null;
+        List<(byte[] ScanBytes, bool ScanCaseSensitive)>? regexAnchors = null;
 
         if (useRegex)
         {
@@ -481,11 +487,11 @@ public sealed class LogFileDocument : ILogDocument
             }
 
             regex = new Regex(pattern, options, RegexTimeout);
+            regexAnchors = CreateRegexPreFilter(pattern, caseSensitive);
         }
         else
         {
-            patternBytes = _encoding.GetBytes(pattern);
-            plainIgnoreCaseNeedsDecode = !caseSensitive && ContainsNonAscii(patternBytes);
+            plan = CreatePlainSearchPlan(pattern, caseSensitive);
         }
 
         return Task.Run(() =>
@@ -496,9 +502,33 @@ public sealed class LogFileDocument : ILogDocument
                 return new LogSearchSummary(0);
             }
 
-            if (regex is null && !plainIgnoreCaseNeedsDecode && patternBytes is not null)
+            if (regex is null && plan.HasValue)
             {
-                return SearchPlainBytes(patternBytes, caseSensitive, onBatch, progress, cancellationToken);
+                var plainPlan = plan.Value;
+                switch (plainPlan.Mode)
+                {
+                    case PlainSearchMode.ExactBytes:
+                        return SearchPlainBytes(plainPlan.PatternBytes, true, onBatch, progress, cancellationToken);
+                    case PlainSearchMode.AsciiIgnoreCaseBytes:
+                        return SearchPlainBytes(plainPlan.PatternBytes, false, onBatch, progress, cancellationToken);
+                    case PlainSearchMode.AnchorCandidate:
+                        return SearchCandidateLines(
+                            new List<(byte[] ScanBytes, bool ScanCaseSensitive)> { (plainPlan.ScanBytes, plainPlan.ScanCaseSensitive) },
+                            text => text.Contains(pattern, plainPlan.Comparison),
+                            onBatch,
+                            progress,
+                            cancellationToken);
+                }
+            }
+            else if (regex is not null && regexAnchors is not null)
+            {
+                var expression = regex;
+                return SearchCandidateLines(
+                    regexAnchors,
+                    text => expression.IsMatch(text),
+                    onBatch,
+                    progress,
+                    cancellationToken);
             }
 
             var batch = new List<LogSearchResult>(SearchBatchSize);
@@ -511,7 +541,7 @@ public sealed class LogFileDocument : ILogDocument
 
                 var start = _lineStarts[lineIndex];
                 var next = GetLineEndOffset(lineIndex);
-                var match = IsSearchMatch(start, next, pattern, regex, patternBytes, caseSensitive, plainIgnoreCaseNeedsDecode);
+                var match = IsSearchMatch(start, next, pattern, regex, plan, regexAnchors);
 
                 if (match)
                 {
@@ -575,8 +605,8 @@ public sealed class LogFileDocument : ILogDocument
         }
 
         Regex? regex = null;
-        byte[]? patternBytes = null;
-        var plainIgnoreCaseNeedsDecode = false;
+        PlainSearchPlan? plan = null;
+        List<(byte[] ScanBytes, bool ScanCaseSensitive)>? regexAnchors = null;
 
         if (useRegex)
         {
@@ -587,11 +617,11 @@ public sealed class LogFileDocument : ILogDocument
             }
 
             regex = new Regex(pattern, options, RegexTimeout);
+            regexAnchors = CreateRegexPreFilter(pattern, caseSensitive);
         }
         else
         {
-            patternBytes = _encoding.GetBytes(pattern);
-            plainIgnoreCaseNeedsDecode = !caseSensitive && ContainsNonAscii(patternBytes);
+            plan = CreatePlainSearchPlan(pattern, caseSensitive);
         }
 
         return Task.Run(
@@ -600,9 +630,8 @@ public sealed class LogFileDocument : ILogDocument
                 lastLineNumber,
                 pattern,
                 regex,
-                patternBytes,
-                caseSensitive,
-                plainIgnoreCaseNeedsDecode,
+                plan,
+                regexAnchors,
                 onBatch,
                 cancellationToken),
             cancellationToken);
@@ -684,7 +713,25 @@ public sealed class LogFileDocument : ILogDocument
         CancellationToken cancellationToken)
     {
         var lineCount = _lineStarts.Count;
-        RequireMemory(_canAllocate, 2L * lineCount);
+        var includeCandidates = CreateAdvancedCandidateArrays(includes, lineCount);
+        var excludeCandidates = CreateAdvancedCandidateArrays(excludes, lineCount);
+        var verifyPatternCount = 0;
+        foreach (var candidates in includeCandidates)
+        {
+            if (candidates is not null)
+            {
+                verifyPatternCount++;
+            }
+        }
+
+        foreach (var candidates in excludeCandidates)
+        {
+            if (candidates is not null)
+            {
+                verifyPatternCount++;
+            }
+        }
+        RequireMemory(_canAllocate, (2L + verifyPatternCount) * lineCount);
         var includeHit = new byte[lineCount];
         var excludeHit = new byte[lineCount];
         var scannedBytes = 0L;
@@ -698,13 +745,15 @@ public sealed class LogFileDocument : ILogDocument
         Parallel.For(0, _chunks.Count, parallelOptions, chunkIndex =>
         {
             var chunkLength = GetChunkDataLength(chunkIndex);
-            ScanChunkAdvanced(chunkIndex, chunkLength, includes, excludes, includeHit, excludeHit, cancellationToken);
+            ScanChunkAdvanced(chunkIndex, chunkLength, includes, excludes, includeHit, excludeHit, includeCandidates, excludeCandidates, cancellationToken);
 
             var done = Interlocked.Add(ref scannedBytes, chunkLength);
             progress?.Report(new LogSearchProgress(done, FileSize, 0));
         });
 
         cancellationToken.ThrowIfCancellationRequested();
+        VerifyAdvancedCandidates(includes, includeCandidates, includeHit, cancellationToken);
+        VerifyAdvancedCandidates(excludes, excludeCandidates, excludeHit, cancellationToken);
 
         var hasIncludes = includes.Length > 0;
         var batch = new List<LogSearchResult>(SearchBatchSize);
@@ -751,9 +800,8 @@ public sealed class LogFileDocument : ILogDocument
         long? lastLineNumber,
         string pattern,
         Regex? regex,
-        byte[]? patternBytes,
-        bool caseSensitive,
-        bool plainIgnoreCaseNeedsDecode,
+        PlainSearchPlan? plan,
+        List<(byte[] ScanBytes, bool ScanCaseSensitive)>? regexAnchors,
         Action<IReadOnlyList<LogSearchResult>> onBatch,
         CancellationToken cancellationToken)
     {
@@ -781,7 +829,7 @@ public sealed class LogFileDocument : ILogDocument
 
             var start = _lineStarts[lineIndex];
             var next = GetLineEndOffset(lineIndex);
-            if (!IsSearchMatch(start, next, pattern, regex, patternBytes, caseSensitive, plainIgnoreCaseNeedsDecode))
+            if (!IsSearchMatch(start, next, pattern, regex, plan, regexAnchors))
             {
                 continue;
             }
@@ -866,7 +914,7 @@ public sealed class LogFileDocument : ILogDocument
         var hasInclude = includes.Length == 0;
         foreach (var include in includes)
         {
-            if (ContainsPattern(start, next, include.Bytes, include.UseExactMatch))
+            if (ContainsAdvancedPattern(start, next, include))
             {
                 hasInclude = true;
                 break;
@@ -880,7 +928,7 @@ public sealed class LogFileDocument : ILogDocument
 
         foreach (var exclude in excludes)
         {
-            if (ContainsPattern(start, next, exclude.Bytes, exclude.UseExactMatch))
+            if (ContainsAdvancedPattern(start, next, exclude))
             {
                 return false;
             }
@@ -889,9 +937,85 @@ public sealed class LogFileDocument : ILogDocument
         return true;
     }
 
-    private bool ContainsPattern(long start, long next, byte[] pattern, bool caseSensitive)
+    private bool ContainsAdvancedPattern(long start, long next, AdvancedPattern pattern)
     {
-        return caseSensitive ? ContainsBytes(start, next, pattern) : ContainsBytesAsciiIgnoreCase(start, next, pattern);
+        return pattern.Mode switch
+        {
+            PlainSearchMode.ExactBytes => ContainsBytes(start, next, pattern.Bytes),
+            PlainSearchMode.AsciiIgnoreCaseBytes => ContainsBytesAsciiIgnoreCase(start, next, pattern.Bytes),
+            PlainSearchMode.AnchorCandidate => (pattern.ScanCaseSensitive
+                    ? ContainsBytes(start, next, pattern.Bytes)
+                    : ContainsBytesAsciiIgnoreCase(start, next, pattern.Bytes)) &&
+                DecodeLine(start, next).Contains(pattern.Term, pattern.Comparison),
+            _ => DecodeLine(start, next).Contains(pattern.Term, pattern.Comparison),
+        };
+    }
+
+    private static byte[]?[] CreateAdvancedCandidateArrays(AdvancedPattern[] patterns, int lineCount)
+    {
+        var candidates = new byte[]?[patterns.Length];
+        for (var i = 0; i < patterns.Length; i++)
+        {
+            if (patterns[i].NeedsVerification)
+            {
+                candidates[i] = new byte[lineCount];
+            }
+        }
+
+        return candidates;
+    }
+
+    private void VerifyAdvancedCandidates(
+        AdvancedPattern[] patterns,
+        byte[]?[] candidates,
+        byte[] hit,
+        CancellationToken cancellationToken)
+    {
+        for (var p = 0; p < patterns.Length; p++)
+        {
+            var pattern = patterns[p];
+            if (pattern.Mode == PlainSearchMode.Decode)
+            {
+                for (var lineIndex = 0; lineIndex < _lineStarts.Count; lineIndex++)
+                {
+                    if ((lineIndex & 0xFFFF) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    if (DecodeLine(_lineStarts[lineIndex], GetLineEndOffset(lineIndex)).Contains(pattern.Term, pattern.Comparison))
+                    {
+                        hit[lineIndex] = 1;
+                    }
+                }
+            }
+            else if (pattern.Mode == PlainSearchMode.AnchorCandidate)
+            {
+                var candidate = candidates[p];
+                if (candidate is null)
+                {
+                    continue;
+                }
+
+                for (var lineIndex = 0; lineIndex < _lineStarts.Count; lineIndex++)
+                {
+                    if (candidate[lineIndex] == 0)
+                    {
+                        continue;
+                    }
+
+                    if ((lineIndex & 0xFFFF) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    if (DecodeLine(_lineStarts[lineIndex], GetLineEndOffset(lineIndex)).Contains(pattern.Term, pattern.Comparison))
+                    {
+                        hit[lineIndex] = 1;
+                    }
+                }
+            }
+        }
     }
 
     private void ScanChunkAdvanced(
@@ -901,6 +1025,8 @@ public sealed class LogFileDocument : ILogDocument
         AdvancedPattern[] excludes,
         byte[] includeHit,
         byte[] excludeHit,
+        byte[]?[] includeCandidates,
+        byte[]?[] excludeCandidates,
         CancellationToken cancellationToken)
     {
         var chunk = _chunks[chunkIndex];
@@ -920,23 +1046,23 @@ public sealed class LogFileDocument : ILogDocument
 
             for (var p = 0; p < includes.Length; p++)
             {
-                ScanWindowForPattern(chunk, chunkLength, chunkBaseOffset, includes[p], subStart, subEnd, ref includeLine[p], includeHit);
+                ScanWindowForPattern(chunk, chunkLength, chunkBaseOffset, includes[p], subStart, subEnd, ref includeLine[p], includeCandidates[p] ?? includeHit);
             }
 
             for (var p = 0; p < excludes.Length; p++)
             {
-                ScanWindowForPattern(chunk, chunkLength, chunkBaseOffset, excludes[p], subStart, subEnd, ref excludeLine[p], excludeHit);
+                ScanWindowForPattern(chunk, chunkLength, chunkBaseOffset, excludes[p], subStart, subEnd, ref excludeLine[p], excludeCandidates[p] ?? excludeHit);
             }
         }
 
         for (var p = 0; p < includes.Length; p++)
         {
-            ScanChunkTailForPattern(chunkIndex, chunkLength, includes[p], ref includeLine[p], includeHit);
+            ScanChunkTailForPattern(chunkIndex, chunkLength, includes[p], ref includeLine[p], includeCandidates[p] ?? includeHit);
         }
 
         for (var p = 0; p < excludes.Length; p++)
         {
-            ScanChunkTailForPattern(chunkIndex, chunkLength, excludes[p], ref excludeLine[p], excludeHit);
+            ScanChunkTailForPattern(chunkIndex, chunkLength, excludes[p], ref excludeLine[p], excludeCandidates[p] ?? excludeHit);
         }
     }
 
@@ -951,6 +1077,11 @@ public sealed class LogFileDocument : ILogDocument
         byte[] hit)
     {
         var bytes = pattern.Bytes;
+        if (bytes.Length == 0)
+        {
+            return;
+        }
+
         var maxStartInChunk = chunkLength - bytes.Length;
         var startLimit = Math.Min(windowEnd - 1, maxStartInChunk);
         if (startLimit < windowStart)
@@ -1025,6 +1156,11 @@ public sealed class LogFileDocument : ILogDocument
         var chunk = _chunks[chunkIndex];
         var chunkBaseOffset = (long)chunkIndex << ChunkBits;
         var bytes = pattern.Bytes;
+        if (bytes.Length == 0)
+        {
+            return;
+        }
+
         var tailStart = Math.Max(0, chunkLength - bytes.Length + 1);
 
         for (var localOffset = tailStart; localOffset < chunkLength; localOffset++)
@@ -1068,22 +1204,7 @@ public sealed class LogFileDocument : ILogDocument
                 continue;
             }
 
-            var raw = _encoding.GetBytes(term);
-            if (raw.Length == 0)
-            {
-                continue;
-            }
-
-            if (caseSensitive || !ContainsAsciiLetter(raw))
-            {
-                patterns.Add(new AdvancedPattern(raw, default, useExactMatch: true));
-            }
-            else
-            {
-                var normalized = NormalizeAsciiPattern(raw);
-                var anchor = CreateAsciiSearchAnchors(normalized)[0];
-                patterns.Add(new AdvancedPattern(normalized, anchor, useExactMatch: false));
-            }
+            patterns.Add(new AdvancedPattern(term, CreatePlainSearchPlan(term, caseSensitive)));
         }
 
         return patterns.ToArray();
@@ -1091,18 +1212,151 @@ public sealed class LogFileDocument : ILogDocument
 
     private readonly struct AdvancedPattern
     {
-        public AdvancedPattern(byte[] bytes, AsciiSearchAnchor anchor, bool useExactMatch)
+        public AdvancedPattern(string term, PlainSearchPlan plan)
         {
-            Bytes = bytes;
-            Anchor = anchor;
-            UseExactMatch = useExactMatch;
+            Term = term;
+            Mode = plan.Mode;
+            Comparison = plan.Comparison;
+            ScanCaseSensitive = plan.ScanCaseSensitive;
+            Bytes = plan.Mode switch
+            {
+                PlainSearchMode.ExactBytes => plan.PatternBytes,
+                PlainSearchMode.AsciiIgnoreCaseBytes => NormalizeAsciiPattern(plan.PatternBytes),
+                PlainSearchMode.AnchorCandidate => plan.ScanBytes,
+                _ => Array.Empty<byte>(),
+            };
+            UseExactMatch = plan.Mode == PlainSearchMode.ExactBytes ||
+                (plan.Mode == PlainSearchMode.AnchorCandidate && plan.ScanCaseSensitive);
+            Anchor = !UseExactMatch && Bytes.Length > 0 ? CreateAsciiSearchAnchors(Bytes)[0] : default;
         }
+
+        public string Term { get; }
+
+        public PlainSearchMode Mode { get; }
+
+        public StringComparison Comparison { get; }
+
+        public bool ScanCaseSensitive { get; }
 
         public byte[] Bytes { get; }
 
         public AsciiSearchAnchor Anchor { get; }
 
         public bool UseExactMatch { get; }
+
+        public bool NeedsVerification => Mode is PlainSearchMode.AnchorCandidate or PlainSearchMode.Decode;
+    }
+
+    private LogSearchSummary SearchCandidateLines(
+        IReadOnlyList<(byte[] ScanBytes, bool ScanCaseSensitive)> anchors,
+        Func<string, bool> verify,
+        Action<IReadOnlyList<LogSearchResult>> onBatch,
+        IProgress<LogSearchProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (anchors.Count == 1)
+        {
+            var anchor = anchors[0];
+            var batch = new List<LogSearchResult>(SearchBatchSize);
+            var matchCount = 0L;
+
+            void Collect(IReadOnlyList<LogSearchResult> candidates)
+            {
+                foreach (var candidate in candidates)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!verify(candidate.Text))
+                    {
+                        continue;
+                    }
+
+                    matchCount++;
+                    batch.Add(candidate);
+                    if (batch.Count >= SearchBatchSize)
+                    {
+                        onBatch(batch.ToArray());
+                        batch.Clear();
+                    }
+                }
+            }
+
+            IProgress<LogSearchProgress>? candidateProgress = progress is null
+                ? null
+                : new CandidateProgress(progress, () => matchCount);
+            SearchPlainBytes(anchor.ScanBytes, anchor.ScanCaseSensitive, Collect, candidateProgress, cancellationToken);
+
+            if (batch.Count > 0)
+            {
+                onBatch(batch.ToArray());
+            }
+
+            progress?.Report(new LogSearchProgress(FileSize, FileSize, matchCount));
+            return new LogSearchSummary(matchCount);
+        }
+
+        var candidateLines = new HashSet<long>();
+        foreach (var anchor in anchors)
+        {
+            SearchPlainBytes(
+                anchor.ScanBytes,
+                anchor.ScanCaseSensitive,
+                batch =>
+                {
+                    foreach (var candidate in batch)
+                    {
+                        candidateLines.Add(candidate.LineNumber);
+                    }
+                },
+                null,
+                cancellationToken);
+        }
+
+        var sortedLines = new long[candidateLines.Count];
+        candidateLines.CopyTo(sortedLines);
+        Array.Sort(sortedLines);
+        var verifiedBatch = new List<LogSearchResult>(SearchBatchSize);
+        var verifiedCount = 0L;
+        foreach (var lineNumber in sortedLines)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!verify(GetLineText(lineNumber)))
+            {
+                continue;
+            }
+
+            verifiedCount++;
+            verifiedBatch.Add(new LogSearchResult(lineNumber, _lineStarts[(int)(lineNumber - 1)], this));
+            if (verifiedBatch.Count >= SearchBatchSize)
+            {
+                onBatch(verifiedBatch.ToArray());
+                verifiedBatch.Clear();
+            }
+        }
+
+        if (verifiedBatch.Count > 0)
+        {
+            onBatch(verifiedBatch.ToArray());
+        }
+
+        progress?.Report(new LogSearchProgress(FileSize, FileSize, verifiedCount));
+        return new LogSearchSummary(verifiedCount);
+    }
+
+    private sealed class CandidateProgress : IProgress<LogSearchProgress>
+    {
+        private readonly IProgress<LogSearchProgress> _inner;
+        private readonly Func<long> _matchCount;
+
+        public CandidateProgress(IProgress<LogSearchProgress> inner, Func<long> matchCount)
+        {
+            _inner = inner;
+            _matchCount = matchCount;
+        }
+
+        public void Report(LogSearchProgress value)
+        {
+            _inner.Report(new LogSearchProgress(value.BytesRead, value.TotalBytes, _matchCount()));
+        }
     }
 
     private LogSearchSummary SearchPlainBytes(
@@ -1790,22 +2044,49 @@ public sealed class LogFileDocument : ILogDocument
         long next,
         string pattern,
         Regex? regex,
-        byte[]? patternBytes,
-        bool caseSensitive,
-        bool plainIgnoreCaseNeedsDecode)
+        PlainSearchPlan? plan,
+        List<(byte[] ScanBytes, bool ScanCaseSensitive)>? regexAnchors)
     {
         if (regex is not null)
         {
+            if (regexAnchors is not null && !AnyAnchorPresent(start, next, regexAnchors))
+            {
+                return false;
+            }
+
             return regex.IsMatch(DecodeLine(start, next));
         }
 
-        if (plainIgnoreCaseNeedsDecode)
+        var plainPlan = plan ?? new PlainSearchPlan(
+            PlainSearchMode.Decode, Array.Empty<byte>(), null, true, true);
+        return plainPlan.Mode switch
         {
-            return DecodeLine(start, next).Contains(pattern, StringComparison.OrdinalIgnoreCase);
+            PlainSearchMode.ExactBytes => ContainsBytes(start, next, plainPlan.PatternBytes),
+            PlainSearchMode.AsciiIgnoreCaseBytes => ContainsBytesAsciiIgnoreCase(start, next, plainPlan.PatternBytes),
+            PlainSearchMode.AnchorCandidate => (plainPlan.ScanCaseSensitive
+                    ? ContainsBytes(start, next, plainPlan.ScanBytes)
+                    : ContainsBytesAsciiIgnoreCase(start, next, plainPlan.ScanBytes)) &&
+                DecodeLine(start, next).Contains(pattern, plainPlan.Comparison),
+            _ => DecodeLine(start, next).Contains(pattern, plainPlan.Comparison),
+        };
+    }
+
+    private bool AnyAnchorPresent(
+        long start,
+        long next,
+        IReadOnlyList<(byte[] ScanBytes, bool ScanCaseSensitive)> anchors)
+    {
+        foreach (var anchor in anchors)
+        {
+            if (anchor.ScanCaseSensitive
+                ? ContainsBytes(start, next, anchor.ScanBytes)
+                : ContainsBytesAsciiIgnoreCase(start, next, anchor.ScanBytes))
+            {
+                return true;
+            }
         }
 
-        var bytes = patternBytes ?? Array.Empty<byte>();
-        return caseSensitive ? ContainsBytes(start, next, bytes) : ContainsBytesAsciiIgnoreCase(start, next, bytes);
+        return false;
     }
 
     private static byte[] NormalizeAsciiPattern(byte[] pattern)
@@ -2043,17 +2324,602 @@ public sealed class LogFileDocument : ILogDocument
         return false;
     }
 
-    private static bool ContainsNonAscii(byte[] bytes)
+    private enum PlainSearchMode
     {
-        foreach (var value in bytes)
+        ExactBytes,
+        AsciiIgnoreCaseBytes,
+        AnchorCandidate,
+        Decode,
+    }
+
+    private readonly struct PlainSearchPlan
+    {
+        public PlainSearchPlan(PlainSearchMode mode, byte[] patternBytes, byte[]? scanBytes, bool scanCaseSensitive, bool caseSensitive)
         {
-            if (value >= 128)
+            Mode = mode;
+            PatternBytes = patternBytes;
+            ScanBytes = scanBytes ?? Array.Empty<byte>();
+            ScanCaseSensitive = scanCaseSensitive;
+            Comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        }
+
+        public PlainSearchMode Mode { get; }
+
+        public byte[] PatternBytes { get; }
+
+        public byte[] ScanBytes { get; }
+
+        public bool ScanCaseSensitive { get; }
+
+        public StringComparison Comparison { get; }
+    }
+
+    private PlainSearchPlan CreatePlainSearchPlan(string pattern, bool caseSensitive)
+    {
+        return CreatePlainSearchPlan(_encoding, EncodingKind == LogTextEncoding.Gbk, pattern, caseSensitive);
+    }
+
+    private static PlainSearchPlan CreatePlainSearchPlan(Encoding encoding, bool isGbk, string pattern, bool caseSensitive)
+    {
+        PlainSearchPlan Decode(byte[] bytes) =>
+            new(PlainSearchMode.Decode, bytes, null, true, caseSensitive);
+
+        if (string.IsNullOrEmpty(pattern) || pattern.Contains('\r') || pattern.Contains('\n') || pattern[0] == '\uFEFF')
+        {
+            return Decode(Array.Empty<byte>());
+        }
+
+        byte[] patternBytes;
+        try
+        {
+            patternBytes = encoding.GetBytes(pattern);
+        }
+        catch (Exception ex) when (ex is EncoderFallbackException or ArgumentException)
+        {
+            return Decode(Array.Empty<byte>());
+        }
+
+        if (patternBytes.Length == 0 || encoding.GetString(patternBytes) != pattern)
+        {
+            return Decode(patternBytes);
+        }
+
+        var hasAsciiCased = false;
+        var hasNonAsciiCased = false;
+        var hasReplacement = false;
+        foreach (var rune in pattern.EnumerateRunes())
+        {
+            if (rune.Value == '\uFFFD')
             {
-                return true;
+                hasReplacement = true;
+            }
+
+            if (rune.Value is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
+            {
+                hasAsciiCased = true;
+            }
+            else if (rune.Value > 127 && !IsCaselessRune(rune))
+            {
+                hasNonAsciiCased = true;
             }
         }
 
-        return false;
+        if (hasReplacement)
+        {
+            return Decode(patternBytes);
+        }
+
+        var anchorRun = FindCaselessAnchorRun(pattern, encoding);
+        byte[]? anchorBytes = anchorRun is null ? null : encoding.GetBytes(anchorRun);
+
+        if (caseSensitive)
+        {
+            return isGbk
+                ? new PlainSearchPlan(PlainSearchMode.AnchorCandidate, patternBytes, patternBytes, true, caseSensitive)
+                : new PlainSearchPlan(PlainSearchMode.ExactBytes, patternBytes, null, true, caseSensitive);
+        }
+
+        if (!hasAsciiCased && !hasNonAsciiCased)
+        {
+            return isGbk
+                ? new PlainSearchPlan(PlainSearchMode.AnchorCandidate, patternBytes, patternBytes, true, caseSensitive)
+                : new PlainSearchPlan(PlainSearchMode.ExactBytes, patternBytes, null, true, caseSensitive);
+        }
+
+        if (!hasNonAsciiCased)
+        {
+            if (!isGbk)
+            {
+                return new PlainSearchPlan(PlainSearchMode.AsciiIgnoreCaseBytes, patternBytes, null, false, caseSensitive);
+            }
+
+            if (anchorBytes is not null)
+            {
+                return new PlainSearchPlan(PlainSearchMode.AnchorCandidate, patternBytes, anchorBytes, true, caseSensitive);
+            }
+
+            var normalized = NormalizeAsciiPattern(patternBytes);
+            var bestIndex = FindBestAsciiSearchAnchor(normalized, -1, -1);
+            if (bestIndex < 0 || !IsAsciiUpperLetter(normalized[bestIndex]))
+            {
+                bestIndex = Array.FindIndex(normalized, IsAsciiUpperLetter);
+            }
+
+            return bestIndex < 0
+                ? Decode(patternBytes)
+                : new PlainSearchPlan(PlainSearchMode.AnchorCandidate, patternBytes, new[] { normalized[bestIndex] }, false, caseSensitive);
+        }
+
+        return anchorBytes is not null
+            ? new PlainSearchPlan(PlainSearchMode.AnchorCandidate, patternBytes, anchorBytes, true, caseSensitive)
+            : Decode(patternBytes);
+    }
+
+    private static bool IsCaselessRune(Rune rune)
+    {
+        return Rune.ToUpperInvariant(rune) == rune && Rune.ToLowerInvariant(rune) == rune;
+    }
+
+    private static bool IsAnchorRune(Rune rune)
+    {
+        return rune.Value != '\uFFFD' && IsCaselessRune(rune);
+    }
+
+    private static string? FindCaselessAnchorRun(string pattern, Encoding encoding)
+    {
+        string? best = null;
+        var bestByteLength = -1;
+        var runStart = -1;
+        var runLength = 0;
+        var charIndex = 0;
+
+        void Flush()
+        {
+            if (runStart < 0)
+            {
+                return;
+            }
+
+            var candidate = pattern.Substring(runStart, runLength);
+            var byteLength = encoding.GetByteCount(candidate);
+            if (byteLength > bestByteLength)
+            {
+                best = candidate;
+                bestByteLength = byteLength;
+            }
+
+            runStart = -1;
+            runLength = 0;
+        }
+
+        foreach (var rune in pattern.EnumerateRunes())
+        {
+            if (IsAnchorRune(rune))
+            {
+                if (runStart < 0)
+                {
+                    runStart = charIndex;
+                }
+
+                runLength += rune.Utf16SequenceLength;
+            }
+            else
+            {
+                Flush();
+            }
+
+            charIndex += rune.Utf16SequenceLength;
+        }
+
+        Flush();
+        return best;
+    }
+
+    private List<(byte[] ScanBytes, bool ScanCaseSensitive)>? CreateRegexPreFilter(string pattern, bool caseSensitive)
+    {
+        if (pattern.Contains("(?", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var branches = SplitRegexAlternation(pattern);
+        if (branches is null)
+        {
+            return null;
+        }
+
+        var anchors = new List<(byte[] ScanBytes, bool ScanCaseSensitive)>();
+        foreach (var branch in branches)
+        {
+            var segments = ExtractRegexLiteralSegments(branch);
+            if (segments is null)
+            {
+                return null;
+            }
+
+            (byte[] ScanBytes, bool ScanCaseSensitive)? best = null;
+            var bestLength = -1;
+            foreach (var segment in segments)
+            {
+                var segmentPlan = CreatePlainSearchPlan(segment, caseSensitive);
+                (byte[] ScanBytes, bool ScanCaseSensitive) candidate;
+                switch (segmentPlan.Mode)
+                {
+                    case PlainSearchMode.ExactBytes:
+                        candidate = (segmentPlan.PatternBytes, true);
+                        break;
+                    case PlainSearchMode.AsciiIgnoreCaseBytes:
+                        candidate = (segmentPlan.PatternBytes, false);
+                        break;
+                    case PlainSearchMode.AnchorCandidate:
+                        candidate = (segmentPlan.ScanBytes, segmentPlan.ScanCaseSensitive);
+                        break;
+                    default:
+                        continue;
+                }
+
+                if (candidate.ScanBytes.Length > bestLength)
+                {
+                    best = candidate;
+                    bestLength = candidate.ScanBytes.Length;
+                }
+            }
+
+            if (best is null)
+            {
+                return null;
+            }
+
+            var duplicate = false;
+            foreach (var existing in anchors)
+            {
+                if (existing.ScanCaseSensitive == best.Value.ScanCaseSensitive &&
+                    existing.ScanBytes.AsSpan().SequenceEqual(best.Value.ScanBytes))
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+
+            if (!duplicate)
+            {
+                anchors.Add(best.Value);
+            }
+        }
+
+        return anchors.Count > 0 ? anchors : null;
+    }
+
+    private static List<string>? SplitRegexAlternation(string pattern)
+    {
+        var branches = new List<string>();
+        var depth = 0;
+        var inClass = false;
+        var classExempt = false;
+        var start = 0;
+
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            var c = pattern[i];
+            if (c == '\\')
+            {
+                i++;
+                if (i >= pattern.Length)
+                {
+                    return null;
+                }
+
+                if (inClass)
+                {
+                    classExempt = false;
+                }
+
+                continue;
+            }
+
+            if (inClass)
+            {
+                if (c == '^' && classExempt)
+                {
+                    continue;
+                }
+
+                if (c == ']' && !classExempt)
+                {
+                    inClass = false;
+                }
+
+                classExempt = false;
+                continue;
+            }
+
+            if (c == '[')
+            {
+                inClass = true;
+                classExempt = true;
+            }
+            else if (c == '(')
+            {
+                depth++;
+            }
+            else if (c == ')')
+            {
+                depth--;
+                if (depth < 0)
+                {
+                    return null;
+                }
+            }
+            else if (c == '|' && depth == 0)
+            {
+                branches.Add(pattern.Substring(start, i - start));
+                start = i + 1;
+            }
+        }
+
+        if (depth != 0 || inClass)
+        {
+            return null;
+        }
+
+        branches.Add(pattern.Substring(start));
+        return branches;
+    }
+
+    private static List<string>? ExtractRegexLiteralSegments(string branch)
+    {
+        var segments = new List<string>();
+        var run = new StringBuilder();
+        var depth = 0;
+        var inClass = false;
+        var classExempt = false;
+
+        void Flush()
+        {
+            if (run.Length > 0)
+            {
+                segments.Add(run.ToString());
+                run.Clear();
+            }
+        }
+
+        void HandleQuantifier(bool mandatory)
+        {
+            if (run.Length == 0)
+            {
+                return;
+            }
+
+            if (!mandatory)
+            {
+                RemoveLastRune(run);
+            }
+
+            Flush();
+        }
+
+        for (var i = 0; i < branch.Length; i++)
+        {
+            var c = branch[i];
+            if (c == '\\')
+            {
+                if (i + 1 >= branch.Length)
+                {
+                    return null;
+                }
+
+                var escaped = branch[++i];
+                if (inClass)
+                {
+                    classExempt = false;
+                    continue;
+                }
+
+                if (depth != 0)
+                {
+                    continue;
+                }
+
+                if (escaped == 't')
+                {
+                    run.Append('\t');
+                }
+                else if (escaped is 'n' or 'r')
+                {
+                    Flush();
+                }
+                else if (escaped is 'x' or 'u')
+                {
+                    var hexLength = escaped == 'x' ? 2 : 4;
+                    if (i + hexLength >= branch.Length ||
+                        !int.TryParse(branch.Substring(i + 1, hexLength), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
+                    {
+                        Flush();
+                        return segments;
+                    }
+
+                    i += hexLength;
+                    if (value is '\r' or '\n')
+                    {
+                        Flush();
+                    }
+                    else
+                    {
+                        run.Append((char)value);
+                    }
+                }
+                else if (!char.IsLetterOrDigit(escaped))
+                {
+                    run.Append(escaped);
+                }
+                else if (escaped is 'd' or 'D' or 'w' or 'W' or 's' or 'S' or 'b' or 'B' or 'A' or 'z' or 'G' or 'Z')
+                {
+                    Flush();
+                }
+                else
+                {
+                    Flush();
+                    return segments;
+                }
+
+                continue;
+            }
+
+            if (inClass)
+            {
+                if (c == '^' && classExempt)
+                {
+                    continue;
+                }
+
+                if (c == ']' && !classExempt)
+                {
+                    inClass = false;
+                }
+
+                classExempt = false;
+                continue;
+            }
+
+            if (depth > 0)
+            {
+                if (c == '(')
+                {
+                    depth++;
+                }
+                else if (c == ')')
+                {
+                    depth--;
+                }
+                else if (c == '[')
+                {
+                    inClass = true;
+                    classExempt = true;
+                }
+
+                continue;
+            }
+
+            switch (c)
+            {
+                case '(':
+                    Flush();
+                    depth = 1;
+                    break;
+                case ')':
+                    return null;
+                case '[':
+                    Flush();
+                    inClass = true;
+                    classExempt = true;
+                    break;
+                case '.':
+                case '^':
+                case '$':
+                    Flush();
+                    break;
+                case '|':
+                    return null;
+                case '*':
+                    HandleQuantifier(false);
+                    if (i + 1 < branch.Length && branch[i + 1] == '?')
+                    {
+                        i++;
+                    }
+
+                    break;
+                case '+':
+                    HandleQuantifier(true);
+                    if (i + 1 < branch.Length && branch[i + 1] == '?')
+                    {
+                        i++;
+                    }
+
+                    break;
+                case '?':
+                    HandleQuantifier(false);
+                    if (i + 1 < branch.Length && branch[i + 1] == '?')
+                    {
+                        i++;
+                    }
+
+                    break;
+                case '{':
+                    if (TryParseBraceQuantifier(branch, i, out var minimum, out var consumed))
+                    {
+                        HandleQuantifier(minimum >= 1);
+                        i += consumed;
+                        if (i + 1 < branch.Length && branch[i + 1] == '?')
+                        {
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        run.Append(c);
+                    }
+
+                    break;
+                default:
+                    run.Append(c);
+                    break;
+            }
+        }
+
+        if (depth != 0 || inClass)
+        {
+            return null;
+        }
+
+        Flush();
+        return segments;
+    }
+
+    private static bool TryParseBraceQuantifier(string pattern, int start, out int minimum, out int consumed)
+    {
+        minimum = 0;
+        consumed = 0;
+        var i = start + 1;
+        var firstStart = i;
+        while (i < pattern.Length && char.IsDigit(pattern[i]))
+        {
+            i++;
+        }
+
+        if (i == firstStart || !int.TryParse(pattern.AsSpan(firstStart, i - firstStart), out var first))
+        {
+            return false;
+        }
+
+        minimum = first;
+        if (i < pattern.Length && pattern[i] == ',')
+        {
+            i++;
+            while (i < pattern.Length && char.IsDigit(pattern[i]))
+            {
+                i++;
+            }
+        }
+
+        if (i >= pattern.Length || pattern[i] != '}')
+        {
+            return false;
+        }
+
+        consumed = i - start;
+        return true;
+    }
+
+    private static void RemoveLastRune(StringBuilder builder)
+    {
+        if (builder.Length == 0)
+        {
+            return;
+        }
+
+        builder.Length -= builder.Length >= 2 &&
+            char.IsHighSurrogate(builder[builder.Length - 2]) &&
+            char.IsLowSurrogate(builder[builder.Length - 1]) ? 2 : 1;
     }
 
     private static bool ContainsAsciiLetter(byte[] bytes)
