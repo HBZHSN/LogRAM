@@ -4,6 +4,6 @@
        修改版本号请运行 scripts/bump-version.ps1（同步 MCP server.json 并校验无漂移），
        不要手工散改多处。SSH Python 工作进程脚本与 NPP 插件 Version.rc 均在构建时由本版本生成。 -->
   <PropertyGroup>
-    <Version>1.6.2</Version>
+    <Version>1.6.3</Version>
   </PropertyGroup>
 </Project>
