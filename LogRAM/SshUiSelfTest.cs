@@ -146,7 +146,8 @@ internal static class SshUiSelfTest
                 "ERROR 404 resource missing\n" +
                 "WARN 200 ok retry\n" +
                 "error 404 gateway timeout\n" +
-                "INFO 500 downstream failed\n");
+                "INFO 500 downstream failed\n" +
+                "中文错误 404 委托失败\n");
             await (Task)Call(window, "OpenOrSelectTabAsync", localLogPath, null!)!;
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
 
@@ -183,6 +184,26 @@ internal static class SshUiSelfTest
             var searchResults = Get<RangeObservableCollection<LogSearchResult>>(window, "_searchResults");
             Check(searchResults.Count == 3 && searchResults[0].LineNumber == 2 && searchResults[1].LineNumber == 4 && searchResults[2].LineNumber == 5,
                 $"Case-insensitive advanced search expected 3 matches (2,4,5), got {searchResults.Count}");
+
+            // Req 2b: advanced search accepts non-ASCII keywords, directly and through the popup dialog
+            searchBox.Text = AdvancedSearchQuery.Format(new[] { "中文错误", "委托失败" }, new[] { "排除" });
+            await (Task)Call(window, "StartSearchAsync")!;
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(searchResults.Count == 1 && searchResults[0].LineNumber == 6,
+                $"advanced search with Chinese keywords expected line 6, got {searchResults.Count}");
+            searchBox.Text = AdvancedSearchQuery.Format(new[] { "中文错误" }, new[] { "支付" });
+            advPopup.IsOpen = true;
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            var dialogIncludeBox = Get<StackPanel>(window, "AdvancedIncludePanel").Children.OfType<Grid>().First().Children.OfType<TextBox>().First();
+            dialogIncludeBox.Text = "委托失败";
+            Call(window, "AdvancedSearchRun_Click", dialogIncludeBox, new RoutedEventArgs());
+            await WaitUntilAsync(() => searchResults.Count == 1 && searchResults[0].LineNumber == 6 && !Get<bool>(window, "_isSearching"));
+            Check(searchBox.Text == "in(委托失败);notin(支付)",
+                $"advanced popup submits Chinese keywords without ASCII rejection, got {searchBox.Text}");
+            searchBox.Text = "in(error,500);notin(200)";
+            await (Task)Call(window, "StartSearchAsync")!;
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(searchResults.Count == 3 && searchResults[2].LineNumber == 5, "restored mixed advanced search for pinning checks");
 
             // Req 3: pin lines out of order -> sorted ascending in right pane
             window.TogglePinResult(searchResults[2], switchToPinnedTab: true); // line 5
@@ -233,7 +254,7 @@ internal static class SshUiSelfTest
             searchBox.Text = "in(404)";
             await (Task)Call(window, "StartSearchAsync")!;
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-            Check(searchResults.Count == 2 && Get<TextBox>(window, "SideLineNumberBox").Text == "2\n5" &&
+            Check(searchResults.Count == 3 && Get<TextBox>(window, "SideLineNumberBox").Text == "2\n5" &&
                 secondaryTab.Visibility == Visibility.Collapsed, "new pure-numeric case-insensitive search keeps pinned lines and clears secondary tab");
             window.CloseResultFindBar();
             Check(Get<Border>(window, "ResultFindBar").Visibility == Visibility.Collapsed, "closing find bar hides it");

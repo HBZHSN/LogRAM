@@ -85,6 +85,8 @@ class AgentTests(unittest.TestCase):
         self.assertEqual([6, 7], lines(self.search(pattern="москва")))
         self.assertEqual([8], lines(self.search(pattern="订单号=\\d+", useRegex=True)))
         self.assertEqual([2], lines(self.search(pattern="委托", includes=["error"], excludes=["失败"])))
+        self.assertEqual([3, 6, 7], lines(self.search(includes=["москва", "😀123"])))
+        self.assertEqual([6, 7], lines(self.search(includes=["МОСКВА"], excludes=["订单号"])))
 
         content = "ERROR 委托失败\nerror委托成功\nERROR委托失败\n".encode("gbk") + b"\x81A\n" + b"ASCII a\n"
         self.open(content, "gbk")
@@ -93,6 +95,12 @@ class AgentTests(unittest.TestCase):
         self.assertEqual([3], lines(self.search(pattern="ERROR委托失败", caseSensitive=True)))
         self.assertEqual([5], lines(self.search(pattern="a")))
         self.assertEqual([1, 3], lines(self.search(pattern="委托", includes=["ERROR"], excludes=["成功"])))
+
+        self.open("值a,b结束\n值a;b结束\n错误，失败\n".encode())
+        self.assertEqual([1], lines(self.search(includes=["a,b"])))
+        self.assertEqual([2], lines(self.search(includes=["a;b"])))
+        self.assertEqual([3], lines(self.search(includes=["错误，失败"], caseSensitive=True)))
+        self.assertEqual([1], lines(self.search(includes=["结束"], excludes=["a;b"])))
 
     def test_combined_search_range_and_context(self):
         self.open(b"ERROR id=42 code=500\nERROR id=42 code=500\nERROR id=42 code=500 retry\n"

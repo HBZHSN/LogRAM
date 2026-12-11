@@ -159,6 +159,14 @@ internal static class SelfTest
                     "advanced Chinese terms fast path");
                 Check(await fastSession.SearchAsync("in(error);notin(成功)", false, false, default) == 2 &&
                     fastSession.MatchLine(0) == 1 && fastSession.MatchLine(1) == 10, "advanced ASCII include with Chinese exclude");
+                Check(await fastSession.SearchAsync("in(москва,😀123);notin(тест)", false, false, default) == 2 &&
+                    fastSession.MatchLine(0) == 3 && fastSession.MatchLine(1) == 6,
+                    "advanced Cyrillic + emoji terms with Cyrillic exclude");
+                Check(await fastSession.SearchAsync("in(ÉCHEC失败)", false, false, default) == 2 &&
+                    fastSession.MatchLine(0) == 4 && fastSession.MatchLine(1) == 5, "advanced non-ASCII cased term ignore-case");
+                Check(await fastSession.SearchAsync("in(😀123,委托失败)", false, true, default) == 3 &&
+                    fastSession.MatchLine(0) == 1 && fastSession.MatchLine(1) == 3 && fastSession.MatchLine(2) == 10,
+                    "advanced case-sensitive emoji + Chinese terms");
                 Check(await fastSession.SearchAsync("订单号=\\d+", true, false, default) == 1 &&
                     fastSession.MatchLine(0) == 8, "regex Chinese literal prefilter");
                 Check(await fastSession.SearchAsync("委托失败|资金不足", true, false, default) == 3 &&
@@ -179,6 +187,38 @@ internal static class SelfTest
                 Check(fastSession.UpdateResultFindMatches("委托失败", caseSensitive: false) == 2, "secondary find Chinese matcher");
                 Check(fastSession.UpdateResultFindMatches("委托失败", caseSensitive: true) == 2, "secondary find Chinese case-sensitive matcher");
             }
+
+            var delimiterPath = Path.Combine(directory, "delimiter.log");
+            await File.WriteAllTextAsync(delimiterPath,
+                "值a,b结束\n" +
+                "值a;b结束\n" +
+                "路径C:\\temp文件\n" +
+                "括号(内)错误\n" +
+                "普通错误行\n" +
+                "错误，失败全角\n",
+                new UTF8Encoding(false));
+            using (var delimiterSession = new LogSession(LogFileDocument.Open(delimiterPath, LogTextEncoding.Utf8)))
+            {
+                Check(await delimiterSession.SearchAsync(AdvancedSearchQuery.Format(new[] { "a,b" }, Array.Empty<string>()), false, false, default) == 1 &&
+                    delimiterSession.MatchLine(0) == 1, "advanced term containing comma round-trips through Format");
+                Check(await delimiterSession.SearchAsync(AdvancedSearchQuery.Format(new[] { "a;b" }, Array.Empty<string>()), false, false, default) == 1 &&
+                    delimiterSession.MatchLine(0) == 2, "advanced term containing semicolon round-trips through Format");
+                Check(await delimiterSession.SearchAsync(AdvancedSearchQuery.Format(new[] { @"C:\temp" }, Array.Empty<string>()), false, false, default) == 1 &&
+                    delimiterSession.MatchLine(0) == 3, "advanced term containing backslash round-trips through Format");
+                Check(await delimiterSession.SearchAsync(AdvancedSearchQuery.Format(new[] { "(内)" }, Array.Empty<string>()), false, false, default) == 1 &&
+                    delimiterSession.MatchLine(0) == 4, "advanced term containing parentheses round-trips through Format");
+                Check(await delimiterSession.SearchAsync(AdvancedSearchQuery.Format(new[] { "错误" }, new[] { "普通" }), false, false, default) == 2 &&
+                    delimiterSession.MatchLine(0) == 4 && delimiterSession.MatchLine(1) == 6, "advanced Chinese include with Chinese exclude");
+                Check(await delimiterSession.SearchAsync(@"in(a\,b)", false, false, default) == 1 &&
+                    delimiterSession.MatchLine(0) == 1, "advanced escaped comma in typed query");
+                Check(await delimiterSession.SearchAsync(AdvancedSearchQuery.Format(new[] { "错误，失败" }, Array.Empty<string>()), false, false, default) == 1 &&
+                    delimiterSession.MatchLine(0) == 6, "advanced term with fullwidth punctuation");
+            }
+            var roundTripIncludes = new[] { "a,b", "x;y", "p)q", @"C:\temp", "委托，失败", "😀" };
+            var roundTripExcludes = new[] { "失败;完成" };
+            Check(AdvancedSearchQuery.TryParse(AdvancedSearchQuery.Format(roundTripIncludes, roundTripExcludes), out var roundTripped) &&
+                roundTripped.Includes.SequenceEqual(roundTripIncludes) && roundTripped.Excludes.SequenceEqual(roundTripExcludes),
+                "advanced query Format/TryParse round-trips arbitrary terms");
 
             var settingsPath = Path.Combine(directory, "settings.json");
             var settings = ViewerSettings.Load(settingsPath);
@@ -287,6 +327,12 @@ internal static class SelfTest
             {
                 Call(advForm, "Submit");
                 Check(advForm.QueryText == "in(error,404);notin(200)", "WinForms AdvancedSearchForm round-trips include/exclude query");
+            }
+            using (var advForm = new AdvancedSearchForm(@"in(中文错误,😀123);notin(失败\,完成)", dark: true))
+            {
+                Call(advForm, "Submit");
+                Check(advForm.QueryText == @"in(中文错误,😀123);notin(失败\,完成)",
+                    "WinForms AdvancedSearchForm accepts non-ASCII and escaped-delimiter keywords");
             }
 
             // Test pinning, Ctrl+F secondary search, All button and right-pane tab switching in ViewerForm
