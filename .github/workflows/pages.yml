@@ -5,7 +5,7 @@ on:
     branches: ["master"]
     paths:
       - "site/**"
-      - "benchmarks/results.json"
+      - "benchmarks/*.json"
       - "docs/images/**"
       - "LogRAM.png"
       - "Directory.Build.props"
