@@ -211,22 +211,20 @@ class AgentTests(unittest.TestCase):
             })
             self.assertEqual(350, worker.cgroup_available(1000))
 
-    def test_memory_rejection_precedes_index_allocation_and_keeps_old_log(self):
+    def test_memory_rejection_keeps_old_log(self):
         self.open(b"existing\n")
         original_file = self.agent.file
         other = Path(self.temp.name) / "large-index.log"
         for content in (b"\n" * 500, b"x" * 300):
             other.write_bytes(content)
-            with mock.patch.object(worker, "memory_status", return_value=dict(availableBytes=4096)), \
+            with mock.patch.object(worker, "available_memory", return_value=4096), \
                     mock.patch.object(worker, "WORKING_BYTES", 512), \
-                    mock.patch.object(worker, "MEMORY_RESERVE_BYTES", 0), \
-                    mock.patch.object(worker.array, "array", wraps=worker.array.array) as allocate:
+                    mock.patch.object(worker, "MEMORY_RESERVE_BYTES", 0):
                 with self.assertRaisesRegex(MemoryError, "Remote memory insufficient"):
                     self.agent.open(dict(path=str(other)), self.cancel)
-                allocate.assert_not_called()
             self.assertIs(original_file, self.agent.file)
             self.assertEqual("existing", self.agent.read(dict(startLine=1), self.cancel)["lines"][0]["text"])
-        with mock.patch.object(worker, "memory_status", side_effect=OSError("unavailable")):
+        with mock.patch.object(worker, "available_memory", side_effect=OSError("unavailable")):
             with self.assertRaisesRegex(OSError, "operation refused"):
                 self.agent.open(dict(path=str(other)), self.cancel)
 
@@ -235,8 +233,9 @@ class AgentTests(unittest.TestCase):
         previous = self.agent.starts.tobytes()
         old_size = self.agent.size
         with self.path.open("ab") as output:
-            output.write(b"x\n" * 300)
-        with mock.patch.object(worker, "memory_status", return_value=dict(availableBytes=4096)), \
+            output.write(b"x\n" * 299 + b"x" * 2000)
+        with mock.patch.object(worker, "available_memory", return_value=32768), \
+                mock.patch.object(worker, "INDEX_CHECK_LINES", 64), \
                 mock.patch.object(worker, "WORKING_BYTES", 512), \
                 mock.patch.object(worker, "MEMORY_RESERVE_BYTES", 0):
             with self.assertRaises(MemoryError):
@@ -244,6 +243,82 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(old_size, self.agent.size)
         self.assertEqual(previous, self.agent.starts.tobytes())
         self.assertEqual(400, self.agent.refresh({}, self.cancel)["newLineCount"])
+
+    def test_single_pass_index_and_cancelled_append(self):
+        class CountedFile(io.BytesIO):
+            read_bytes = 0
+
+            def read(self, size=-1):
+                result = super().read(size)
+                self.read_bytes += len(result)
+                return result
+
+        with mock.patch.object(worker, "CHUNK_BYTES", 4):
+            source = CountedFile(b"one\r\ntwo\nlast")
+            starts, longest = worker.build_index(source, 13, self.cancel)
+            self.assertEqual([0, 5, 9], list(starts))
+            self.assertEqual(13, source.read_bytes)
+            self.assertEqual(5, longest)
+            source.seek(13)
+            source.write(b" remaining\nthree")
+            self.cancel.set()
+            with self.assertRaises(worker.Cancelled):
+                worker.build_index(source, 29, self.cancel, starts, longest)
+            self.assertEqual([0, 5, 9], list(starts))
+
+    def test_ascii_paths_preserve_unicode_and_byte_boundaries(self):
+        self.agent.pool_size = 1
+        with mock.patch.object(worker, "CHUNK_BYTES", 13):
+            self.open(b"\xef\xbb\xbfOK\r\nnot-o\nK k K\n" + "Kelvin\nlast k".encode())
+            result = self.search(pattern="k")
+            self.assertEqual([1, 3, 4, 5], [line["lineNumber"] for line in result["results"]])
+            self.assertTrue(result["lastLineMatched"])
+            self.assertEqual(0, self.search(pattern="k\nK")["matchCount"])
+            self.assertEqual([3], [line["lineNumber"] for line in self.search(pattern="K", startLine=2, endLine=3)["results"]])
+            self.open(b"\x81A\nASCII a\n", encoding="gbk")
+            self.assertEqual(1, self.search(pattern="a")["matchCount"])
+
+    @unittest.skipUnless(sys.platform == "linux", "the parallel worker runs on Linux")
+    def test_parallel_search_keeps_order_and_total(self):
+        if self.agent.pool_size < 2 or worker.memory_budget()[0] < 256 * 1024 * 1024:
+            self.skipTest("two Linux workers need enough CPU and memory")
+        line_size = 4096
+        lines_per_block = worker.CHUNK_BYTES // line_size
+        expected = [1, lines_per_block, lines_per_block + 1, 3 * lines_per_block]
+        with self.path.open("wb") as output:
+            output.write((b"i" * (line_size - 1) + b"\n") * (3 * lines_per_block))
+            for number in expected:
+                output.seek((number - 1) * line_size)
+                output.write(b"ErRoR")
+        with subprocess.Popen([sys.executable, "-B", str(AGENT_PATH)], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                self.assertEqual(1, json.loads(process.stdout.readline())["ready"])
+
+                def request(number, operation, **arguments):
+                    process.stdin.write((json.dumps(dict(id=number, op=operation, arguments=arguments)) + "\n").encode())
+                    process.stdin.flush()
+                    while True:
+                        reply = json.loads(process.stdout.readline())
+                        self.assertEqual(number, reply["id"])
+                        if "progress" not in reply:
+                            self.assertIn("result", reply)
+                            return reply["result"]
+
+                request(1, "open", path=str(self.path))
+                first = request(2, "search", pattern="error", maxResults=2)
+                self.assertEqual(len(expected), first["matchCount"])
+                self.assertEqual(expected[:2], [row["lineNumber"] for row in first["results"]])
+                self.assertTrue(first["lastLineMatched"])
+                children = Path("/proc/{0}/task/{0}/children".format(process.pid)).read_text().split()
+                self.assertGreaterEqual(len(children), 2)
+                next_page = request(3, "search", pattern="error", startLine=expected[1] + 1, pageOnly=True)
+                self.assertEqual(expected[2:], [row["lineNumber"] for row in next_page["results"]])
+                process.stdin.close()
+                self.assertEqual(0, process.wait(timeout=5))
+            finally:
+                if process.poll() is None:
+                    process.kill()
 
     def test_real_protocol_error_recovery_and_eof_cleanup(self):
         self.open(b"error\n")

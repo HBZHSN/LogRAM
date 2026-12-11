@@ -1,6 +1,12 @@
-"""Read-only Linux log worker. Executed in memory through SSH; never copies logs."""
+"""Read-only Linux log worker. Uses the host's file cache and a compact line index."""
 import array
+import bisect
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor, TimeoutError as FutureTimeout, wait
+from concurrent.futures.process import BrokenProcessPool
+from functools import lru_cache
 import json
+import multiprocessing
 import os
 import posixpath
 import queue
@@ -15,10 +21,13 @@ MAX_RESULTS = 1000
 MAX_REPLY_BYTES = 1024 * 1024
 MAX_SEARCH_REPLY_BYTES = 10 * 1024 * 1024
 MAX_LINE_BYTES = 16 * 1024
-CHUNK_BYTES = 4 * 1024 * 1024
+CHUNK_BYTES = 16 * 1024 * 1024
 WORKING_BYTES = 16 * 1024 * 1024
 MEMORY_RESERVE_BYTES = 64 * 1024 * 1024
 INDEX_ITEM_BYTES = array.array("Q").itemsize
+INDEX_HEADER_BYTES = sys.getsizeof(array.array("Q"))
+INDEX_CHECK_LINES = 256 * 1024
+NEWLINES = re.compile(b"\n")
 
 
 class Cancelled(Exception):
@@ -110,20 +119,29 @@ def memory_status():
         if not kernel.GlobalMemoryStatusEx(ctypes.byref(system)) or not get_memory(kernel.GetCurrentProcess(), ctypes.byref(process), process.length):
             raise ctypes.WinError(ctypes.get_last_error())
         return dict(availableBytes=system.available, processBytes=process.rss)
-    available = read_kib("/proc/meminfo")["MemAvailable"]
     try:
         rss = read_kib("/proc/self/smaps_rollup")["Rss"]
     except (FileNotFoundError, PermissionError):
         rss = read_kib("/proc/self/status")["VmRSS"]
-    return dict(availableBytes=cgroup_available(available), processBytes=rss)
+    return dict(availableBytes=available_memory(), processBytes=rss)
+
+
+def available_memory():
+    if sys.platform == "win32":
+        return memory_status()["availableBytes"]
+    return cgroup_available(read_kib("/proc/meminfo")["MemAvailable"])
+
+
+def memory_budget():
+    try:
+        available = available_memory()
+    except (OSError, KeyError, ValueError) as error:
+        raise OSError("Cannot determine remote free memory; operation refused: " + str(error)) from error
+    return max(0, min(available * 4 // 5, available - MEMORY_RESERVE_BYTES)), available
 
 
 def require_memory(required):
-    try:
-        available = memory_status()["availableBytes"]
-    except (OSError, KeyError, ValueError) as error:
-        raise OSError("Cannot determine remote free memory; operation refused: " + str(error)) from error
-    budget = max(0, min(available * 4 // 5, available - MEMORY_RESERVE_BYTES))
+    budget, available = memory_budget()
     if required > budget:
         raise MemoryError("Remote memory insufficient: need at least %.1f MiB extra, %.1f MiB available "
                           "(reserve 20%% or 64 MiB, whichever is larger)" %
@@ -131,57 +149,146 @@ def require_memory(required):
 
 
 def build_index(source, size, event, previous=None, previous_longest=0):
-    prefix = max(0, len(previous) - 1) if previous else 0
-    start = previous[-1] if previous else 0
-    require_memory(WORKING_BYTES)
-    source.seek(start)
-    offset, line_start, count, longest = start, start, int(size > start), previous_longest
-    while offset < size:
+    starts = previous if previous is not None else array.array("Q")
+    original_count = len(starts)
+    offset = line_start = starts[-1] if starts else 0
+    longest = previous_longest
+    check_index_at = original_count
+    source.seek(offset)
+    try:
+        if not starts and size:
+            starts.append(0)
+        while offset < size:
+            check_cancel(event)
+            length = min(CHUNK_BYTES, size - offset)
+            require_memory(length)
+            chunk = source.read(length)
+            if len(chunk) != length:
+                raise OSError("The log was truncated while indexing; reopen it")
+            for newline in NEWLINES.finditer(chunk):
+                end = offset + newline.end()
+                if end - line_start > longest:
+                    longest = end - line_start
+                line_start = end
+                if end < size:
+                    if len(starts) >= check_index_at:
+                        check_cancel(event)
+                        check_index_at = len(starts) + INDEX_CHECK_LINES
+                        if check_index_at * INDEX_ITEM_BYTES > sys.getsizeof(starts) - INDEX_HEADER_BYTES:
+                            # The array may hold its previous allocation while growing.
+                            require_memory((check_index_at * 17 // 16 + 8) * INDEX_ITEM_BYTES)
+                    starts.append(end)
+            offset += length
+            del chunk
+        longest = max(longest, size - line_start)
+        require_memory(WORKING_BYTES + longest * 16)
         check_cancel(event)
-        require_memory(WORKING_BYTES)
-        chunk = source.read(min(CHUNK_BYTES, size - offset))
-        if not chunk:
-            raise OSError("The log was truncated while checking memory; reopen it")
-        found = chunk.find(b"\n")
-        while found >= 0:
-            end = offset + found + 1
-            longest = max(longest, end - line_start)
-            line_start = end
-            count += int(end < size)
-            found = chunk.find(b"\n", found + 1)
-        offset += len(chunk)
-    longest = max(longest, size - line_start)
-    count += prefix
-    working = WORKING_BYTES + longest * 16
-    require_memory(count * INDEX_ITEM_BYTES + working)
-    starts = array.array("Q", [0]) * count
-    if prefix:
-        memoryview(starts)[:prefix] = memoryview(previous)[:prefix]
-    position = prefix
-    if size > start:
-        starts[position] = start
-        position += 1
-    source.seek(start)
-    offset = start
-    while offset < size:
-        check_cancel(event)
-        require_memory(working)
-        chunk = source.read(min(CHUNK_BYTES, size - offset))
-        if not chunk:
-            raise OSError("The log was truncated while indexing; reopen it")
-        found = chunk.find(b"\n")
-        while found >= 0:
-            end = offset + found + 1
-            if end < size:
-                if position >= count:
-                    raise OSError("The log changed while indexing; reopen it")
-                starts[position] = end
-                position += 1
-            found = chunk.find(b"\n", found + 1)
-        offset += len(chunk)
-    if position != count:
-        raise OSError("The log changed while indexing; reopen it")
+    except BaseException:
+        del starts[original_count:]
+        raise
     return starts, longest
+
+
+def regex_timeout(signum, frame):
+    raise TimeoutError("Regex exceeded the 2 second per-line limit")
+
+
+@lru_cache(maxsize=16)
+def search_matcher(spec):
+    pattern, includes, include_all, excludes, sensitive, use_regex, encoding = spec
+    regex = re.compile(pattern, 0 if sensitive else re.IGNORECASE) if use_regex else None
+    if not sensitive:
+        pattern = pattern.casefold()
+        includes = tuple(term.casefold() for term in includes)
+        include_all = tuple(term.casefold() for term in include_all)
+        excludes = tuple(term.casefold() for term in excludes)
+    terms = (pattern, includes, include_all, excludes)
+    ascii_terms = None
+    if regex is None and all(term.isascii() for term in (spec[0],) + spec[1] + spec[2] + spec[3]):
+        ascii_terms = (pattern.encode("ascii"), tuple(term.encode("ascii") for term in includes),
+                       tuple(term.encode("ascii") for term in include_all), tuple(term.encode("ascii") for term in excludes))
+    return regex, terms, ascii_terms, sensitive, encoding
+
+
+def matching_lines(raw, first, offset, spec, event):
+    regex, terms, ascii_terms, sensitive, encoding = search_matcher(spec)
+    if encoding == "utf8" and offset == 0 and raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+        offset = 3
+    if ascii_terms is not None and ascii_terms[0] and not any(ascii_terms[1:]) and b"\r" not in ascii_terms[0] and b"\n" not in ascii_terms[0] and raw.isascii():
+        # Byte scans skip whole spans of non-matching lines without allocating or decoding them.
+        target = ascii_terms[0]
+        comparable = raw if sensitive else raw.lower()
+        cursor, index = 0, first
+        while cursor < len(raw):
+            check_cancel(event)
+            match = comparable.find(target, cursor)
+            if match < 0:
+                break
+            index += raw.count(b"\n", cursor, match)
+            yield index
+            newline = raw.find(b"\n", match + len(target))
+            if newline < 0:
+                break
+            cursor, index = newline + 1, index + 1
+        return
+
+    cursor, index = 0, first
+    # A BOM can be the sole content of a final line.
+    while cursor < len(raw) or (cursor == 0 and offset == 3 and not raw):
+        if regex is not None or (index - first) % 1024 == 0:
+            check_cancel(event)
+        newline = raw.find(b"\n", cursor)
+        end = len(raw) if newline < 0 else newline
+        line = raw[cursor:end]
+        if ascii_terms is not None and line.isascii():
+            pattern, includes, include_all, excludes = ascii_terms
+            comparable = line.rstrip(b"\r")
+            if not sensitive:
+                comparable = comparable.lower()
+            matches = not pattern or pattern in comparable
+        else:
+            pattern, includes, include_all, excludes = terms
+            text = decode(line, encoding, offset == 0 and cursor == 0)
+            comparable = text if sensitive else text.casefold()
+            if regex is not None:
+                if hasattr(signal, "setitimer"):
+                    signal.setitimer(signal.ITIMER_REAL, 2)
+                try:
+                    matches = regex.search(text) is not None
+                finally:
+                    if hasattr(signal, "setitimer"):
+                        signal.setitimer(signal.ITIMER_REAL, 0)
+            else:
+                matches = not pattern or pattern in comparable
+        if (matches and (not includes or any(term in comparable for term in includes))
+                and (not include_all or all(term in comparable for term in include_all))
+                and not any(term in comparable for term in excludes)):
+            yield index
+        cursor, index = end + 1, index + 1
+
+
+def start_search_process(path, event):
+    global search_descriptor, search_cancel
+    search_descriptor = os.open(path, os.O_RDONLY)
+    search_cancel = event
+    signal.signal(signal.SIGALRM, regex_timeout)
+
+
+def search_block(block, spec, keep):
+    first, stop, start, end = block
+    check_cancel(search_cancel)
+    raw = os.pread(search_descriptor, end - start, start)
+    if len(raw) != end - start:
+        raise OSError("The log changed while searching; refresh it")
+    count, last = 0, -1
+    indexes = array.array("Q")
+    for index in matching_lines(raw, first, start, spec, search_cancel):
+        count += 1
+        last = index
+        if len(indexes) < keep:
+            indexes.append(index)
+    return count, last == stop - 1, indexes
 
 
 class Agent:
@@ -190,8 +297,18 @@ class Agent:
         self.starts = array.array("Q")
         self.size = 0
         self.longest = 0
+        self.pool = None
+        self.pool_size = 1
+        if sys.platform == "linux":
+            try:
+                self.pool_size = min(4, len(os.sched_getaffinity(0)))
+            except OSError:
+                pass
 
     def close(self):
+        if self.pool is not None:
+            self.pool.shutdown()
+            self.pool = None
         if self.file is not None:
             self.file.close()
             self.file = None
@@ -285,20 +402,73 @@ class Agent:
         return dict(oldFileSize=old_size, newFileSize=info.st_size, oldLineCount=old_lines,
                     newLineCount=len(self.starts), isTruncated=truncated)
 
+    def search_blocks(self, first, stop, range_end):
+        while first < stop:
+            start = self.starts[first]
+            if range_end - start <= CHUNK_BYTES:
+                yield first, stop, start, range_end
+                break
+            next_line = max(first + 1, bisect.bisect_right(self.starts, start + CHUNK_BYTES, first + 1, stop) - 1)
+            yield first, next_line, start, self.starts[next_line] if next_line < stop else range_end
+            first = next_line
+
+    def parallel_search(self, blocks, spec, retain, workers, event, on_block):
+        if self.pool is None:
+            context = multiprocessing.get_context("spawn")
+            try:
+                self.scan_cancel = context.Event()
+                # Each child opens the already validated inode, including after a rename.
+                path = "/proc/%d/fd/%d" % (os.getpid(), self.file.fileno())
+                self.pool = ProcessPoolExecutor(self.pool_size, mp_context=context, initializer=start_search_process,
+                                                initargs=(path, self.scan_cancel))
+            except (OSError, ImportError):
+                self.pool_size = 1
+                return
+        self.scan_cancel.clear()
+        pending = deque()
+
+        def submit():
+            block = next(blocks, None)
+            if block is not None:
+                pending.append((block, self.pool.submit(search_block, block, spec, retain())))
+
+        try:
+            for _ in range(workers):
+                submit()
+            while pending:
+                check_cancel(event)
+                block, future = pending[0]
+                try:
+                    result = future.result(timeout=0.1)
+                except FutureTimeout:
+                    if not future.done():
+                        continue
+                    result = future.result()
+                pending.popleft()
+                on_block(block, *result)
+                submit()
+        except BaseException as error:
+            self.scan_cancel.set()
+            futures = [future for _, future in pending]
+            for future in futures:
+                future.cancel()
+            wait(futures)
+            if isinstance(error, BrokenProcessPool):
+                self.pool.shutdown()
+                self.pool = None
+                self.pool_size = 1
+                return
+            raise
+
     def search(self, request, event, progress):
         pattern = request.get("pattern", "")
-        includes, excludes = request.get("includes", []), request.get("excludes", [])
-        include_all = request.get("includeAll", [])
+        includes, excludes = tuple(request.get("includes", [])), tuple(request.get("excludes", []))
+        include_all = tuple(request.get("includeAll", []))
         if not pattern and not includes and not include_all and not excludes:
             raise ValueError("A search condition is required")
-        sensitive = request.get("caseSensitive", False)
-        regex = re.compile(pattern, 0 if sensitive else re.IGNORECASE) if request.get("useRegex") else None
-        if not sensitive and regex is None:
-            pattern = pattern.casefold()
-        if not sensitive:
-            includes = [term.casefold() for term in includes]
-            include_all = [term.casefold() for term in include_all]
-            excludes = [term.casefold() for term in excludes]
+        spec = (pattern, includes, include_all, excludes, request.get("caseSensitive", False),
+                request.get("useRegex", False), self.encoding)
+        search_matcher(spec)
         first = max(0, int(request.get("startLine", 1)) - 1)
         last = request.get("endLine")
         if last is not None and (isinstance(last, bool) or not isinstance(last, int) or last <= first):
@@ -316,63 +486,83 @@ class Agent:
         if any(isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 200 for value in (before, after)):
             raise ValueError("before and after must be between 0 and 200")
         page_only = request.get("pageOnly", False)
-        reply_working = 0 if max_results == 0 else reply_limit
-        require_memory(WORKING_BYTES + self.longest * 16 + reply_working)
-        count, results, used, matches = 0, [], 0, False
+        range_end = self.starts[stop] if stop < len(self.starts) else self.size
+        search_size = range_end - self.starts[first] if first < stop else 0
+        reply_working = 0 if max_results == 0 else min(reply_limit * 5, search_size * 4 + max(0, stop - first) * 512 + MAX_REPLY_BYTES)
+        block_working = WORKING_BYTES + min(CHUNK_BYTES, search_size) * 2 + self.longest * 16
+        require_memory(block_working + reply_working)
+        count, results, used, last_matched = 0, [], 0, False
         limit_reached = max_results == 0
         last_progress = time.monotonic()
-        if first < stop:
-            self.file.seek(self.starts[first])
-        for index in range(first, stop):
+
+        def accept(index):
+            nonlocal used, limit_reached
+            if limit_reached:
+                return
             check_cancel(event)
-            start = self.file.tell()
-            end = self.starts[index + 1] if index + 1 < len(self.starts) else self.size
-            if end - start > self.longest:
-                require_memory(WORKING_BYTES + (end - start) * 16 + reply_working)
+            line = self.line(index)
+            result = dict(lineNumber=line["lineNumber"], offset=line["startOffset"], text=line["text"])
+            cost = reply_cost(result)
+            if not results or used + cost <= reply_limit:
+                results.append(result)
+                used += cost
+                limit_reached = used >= reply_limit or (max_results is not None and len(results) >= max_results)
+            else:
+                limit_reached = True
+
+        def report(end):
+            nonlocal last_progress
+            if time.monotonic() - last_progress >= 0.25:
+                progress(dict(bytesRead=end, totalBytes=self.size, matchCount=count))
+                last_progress = time.monotonic()
+
+        def retained_indexes():
+            if limit_reached:
+                return 0
+            # Every serialized match uses more than 32 bytes, even with empty text.
+            limit = (reply_limit - used) // 32 + 1
+            return limit if max_results is None else min(limit, max_results - len(results))
+
+        scanned_through = first
+        workers = 1
+        if not page_only and search_size >= 2 * CHUNK_BYTES and self.pool_size > 1:
+            budget, _ = memory_budget()
+            per_worker = block_working + retained_indexes() * INDEX_ITEM_BYTES * 2
+            workers = min(self.pool_size, (budget - reply_working) // per_worker)
+        if workers > 1:
+            def accept_block(block, block_count, block_last, indexes):
+                nonlocal count, last_matched, scanned_through
+                count += block_count
+                last_matched = block_last
+                for index in indexes:
+                    if limit_reached:
+                        break
+                    accept(index)
+                report(block[-1])
+                scanned_through = block[1]
+
+            self.parallel_search(self.search_blocks(first, stop, range_end), spec, retained_indexes, workers, event, accept_block)
+        for block_first, block_stop, start, end in self.search_blocks(scanned_through, stop, range_end):
+            check_cancel(event)
+            self.file.seek(start)
             raw = self.file.read(end - start)
             if len(raw) != end - start:
                 raise OSError("The log changed while searching; refresh it")
-            text = decode(raw, self.encoding, start == 0)
-            comparable = text if sensitive else text.casefold()
-            if regex is not None:
-                # Linux signals also interrupt a regex that would otherwise hold the GIL indefinitely.
-                if hasattr(signal, "setitimer"):
-                    signal.setitimer(signal.ITIMER_REAL, 2)
-                try:
-                    matches = regex.search(text) is not None
-                finally:
-                    if hasattr(signal, "setitimer"):
-                        signal.setitimer(signal.ITIMER_REAL, 0)
-            else:
-                matches = not pattern or pattern in comparable
-            matches = (matches and (not includes or any(term in comparable for term in includes))
-                       and (not include_all or all(term in comparable for term in include_all))
-                       and not any(term in comparable for term in excludes))
-            if matches:
+            last_matched = False
+            for index in matching_lines(raw, block_first, start, spec, event):
                 count += 1
-                if not limit_reached:
-                    clipped = len(raw) > MAX_LINE_BYTES
-                    displayed = decode(raw[:MAX_LINE_BYTES], self.encoding, start == 0)
-                    if clipped:
-                        displayed += " … [truncated]"
-                    result = dict(lineNumber=index + 1, offset=start, text=displayed)
-                    cost = reply_cost(result)
-                    if not results or used + cost <= reply_limit:
-                        results.append(result)
-                        used += cost
-                        if used >= reply_limit or (max_results is not None and len(results) >= max_results):
-                            limit_reached = True
-                    else:
-                        limit_reached = True
+                last_matched = index == block_stop - 1
+                accept(index)
                 if page_only and limit_reached:
                     break
-            if time.monotonic() - last_progress >= 0.25:
-                require_memory(WORKING_BYTES + self.longest * 16 + reply_working)
-                progress(dict(bytesRead=self.file.tell(), totalBytes=self.size, matchCount=count))
-                last_progress = time.monotonic()
+            del raw
+            if page_only and limit_reached:
+                break
+            report(end)
+        check_cancel(event)
         if not page_only:
             progress(dict(bytesRead=self.size, totalBytes=self.size, matchCount=count))
-        reply = dict(matchCount=count, results=results, lastLineMatched=matches)
+        reply = dict(matchCount=count, results=results, lastLineMatched=last_matched)
         if (before or after) and results:
             reply["context"], reply["contextTruncated"] = self.search_context(results, before, after, used, reply_limit, event)
         return reply
@@ -439,9 +629,6 @@ def serve():
             for event in list(events.values()):
                 event.set()
             pending.put(None)
-
-    def regex_timeout(signum, frame):
-        raise TimeoutError("Regex exceeded the 2 second per-line limit")
 
     if hasattr(signal, "SIGALRM"):
         signal.signal(signal.SIGALRM, regex_timeout)
