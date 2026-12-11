@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="404" viewBox="0 0 880 404" role="img" aria-label="100 次连续检索总耗时（含首次加载）">
+<defs>
+  <linearGradient id="grad-zh-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+    <stop offset="0%" stop-color="#38BDF8" />
+    <stop offset="100%" stop-color="#34D399" />
+  </linearGradient>
+</defs>
+<rect x="0.5" y="0.5" width="879" height="403" rx="14" fill="#0D1117" stroke="#263142" />
+<text x="28" y="38" fill="#F3F6FA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700">100 次连续检索总耗时（含首次加载）</text>
+<text x="28" y="59" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12">LogRAM 全内存 SIMD 引擎 vs ripgrep 15.2.0 · 热 OS 页缓存 · 命中数校验一致</text>
+<rect x="554" y="18" width="96" height="46" rx="8" fill="#131922" stroke="#263142" />
+<text x="602" y="38" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="700">36.4 GB/s</text>
+<text x="602" y="54" text-anchor="middle" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10">1 GB 吞吐</text>
+<rect x="656" y="18" width="96" height="46" rx="8" fill="#131922" stroke="#263142" />
+<text x="704" y="38" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="700">36.5 ms</text>
+<text x="704" y="54" text-anchor="middle" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10">1 GB 中位数</text>
+<rect x="758" y="18" width="96" height="46" rx="8" fill="#131922" stroke="#263142" />
+<text x="806" y="38" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="700">197.7 ms</text>
+<text x="806" y="54" text-anchor="middle" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10">5 GB 中位数</text>
+<line x1="28" y1="78" x2="852" y2="78" stroke="#1F2937" />
+<rect x="28" y="92" width="12" height="10" rx="3" fill="url(#grad-zh-dark)" />
+<text x="46" y="101" fill="#D1DBE8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="600">LogRAM（1× 加载 + 100× 实测）</text>
+<rect x="278" y="92" width="12" height="10" rx="3" fill="#4B596E" />
+<text x="296" y="101" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5">ripgrep 15.2.0（由 10× 实测外推）</text>
+<rect x="28" y="122" width="824" height="74" rx="10" fill="#131922" stroke="#263142" />
+<text x="44" y="154" fill="#F3F6FA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="16" font-weight="700">5 GB</text>
+<text x="44" y="173" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11">43.1M 行</text>
+<rect x="152" y="137" width="508" height="18" rx="5" fill="#1B2330" />
+<rect x="152" y="137" width="38.1" height="18" rx="5" fill="url(#grad-zh-dark)" />
+<text x="200.1" y="150" fill="#F3F6FA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="12" font-weight="700">16.97 s（含 2.97s 加载）</text>
+<rect x="152" y="163" width="508" height="18" rx="5" fill="#4B596E" opacity="0.72" />
+<text x="650" y="176" text-anchor="end" fill="#FFFFFF" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="11.5" font-weight="600">~226.22 s · 外推</text>
+<rect x="684" y="135" width="152" height="48" rx="8" fill="#0E2D24" stroke="#1D5E4A" />
+<text x="760" y="157" text-anchor="middle" fill="#34D399" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="15.5" font-weight="700">快 13.3×</text>
+<text x="760" y="174" text-anchor="middle" fill="#8B98AA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="10.5">RSS 5.56 GiB</text>
+<rect x="28" y="206" width="824" height="74" rx="10" fill="#131922" stroke="#263142" />
+<text x="44" y="238" fill="#F3F6FA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="16" font-weight="700">1 GB</text>
+<text x="44" y="257" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11">8.62M 行</text>
+<rect x="152" y="221" width="508" height="18" rx="5" fill="#1B2330" />
+<rect x="152" y="221" width="39.8" height="18" rx="5" fill="url(#grad-zh-dark)" />
+<text x="201.8" y="234" fill="#F3F6FA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="12" font-weight="700">3.40 s（含 0.65s 加载）</text>
+<rect x="152" y="247" width="508" height="18" rx="5" fill="#4B596E" opacity="0.72" />
+<text x="650" y="260" text-anchor="end" fill="#FFFFFF" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="11.5" font-weight="600">~43.38 s · 外推</text>
+<rect x="684" y="219" width="152" height="48" rx="8" fill="#0E2D24" stroke="#1D5E4A" />
+<text x="760" y="241" text-anchor="middle" fill="#34D399" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="15.5" font-weight="700">快 12.8×</text>
+<text x="760" y="258" text-anchor="middle" fill="#8B98AA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="10.5">RSS 1.14 GiB</text>
+<rect x="28" y="290" width="824" height="74" rx="10" fill="#131922" stroke="#263142" />
+<text x="44" y="322" fill="#F3F6FA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="16" font-weight="700">100 MB</text>
+<text x="44" y="341" fill="#8B98AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11">862K 行</text>
+<rect x="152" y="305" width="508" height="18" rx="5" fill="#1B2330" />
+<rect x="152" y="305" width="375.8" height="18" rx="5" fill="url(#grad-zh-dark)" />
+<text x="517.8" y="318" text-anchor="end" fill="#06131E" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="11.5" font-weight="700">3.97 s（含 0.08s 加载）</text>
+<rect x="152" y="331" width="508" height="18" rx="5" fill="#4B596E" opacity="0.72" />
+<text x="650" y="344" text-anchor="end" fill="#FFFFFF" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="11.5" font-weight="600">~5.36 s · 外推</text>
+<rect x="684" y="303" width="152" height="48" rx="8" fill="#0C2538" stroke="#1D4D70" />
+<text x="760" y="325" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="15.5" font-weight="700">快 1.4×</text>
+<text x="760" y="342" text-anchor="middle" fill="#8B98AA" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace" font-size="10.5">RSS 142 MiB</text>
+<text x="28" y="390" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5">Windows 11 · Core Ultra 7 270K Plus (24C) · 63.4 GiB RAM · 代价：本地全内存驻留约 1.15–1.3× 文件大小；单次扫描 ripgrep 更快</text>
+</svg>
