@@ -42,7 +42,7 @@ Requires the [.NET 8+ Runtime / SDK](https://dotnet.microsoft.com/download/dotne
   "mcpServers": {
     "logram": {
       "command": "dnx",
-      "args": ["LogRAM.Mcp@1.6.0", "--yes"]
+      "args": ["LogRAM.Mcp@1.6.1", "--yes"]
     }
   }
 }
@@ -89,7 +89,7 @@ Each opened local log stays in RAM alongside its 8-byte-per-line index (~1.15–
 dotnet pack LogRAM-mcp/LogRAM-mcp.csproj -c Release -o artifacts/nuget
 
 # 2. Push to NuGet.org
-dotnet nuget push artifacts/nuget/LogRAM.Mcp.1.6.0.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
+dotnet nuget push artifacts/nuget/LogRAM.Mcp.1.6.1.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
 
 # 3. Publish to Official MCP Registry (requires mcp-publisher authenticated with GitHub)
 Push-Location LogRAM-mcp/.mcp
