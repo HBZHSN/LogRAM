@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -58,6 +59,18 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(1, self.search(pattern="error", startLine=2)["matchCount"])
         with self.assertRaises(Exception):
             self.search(pattern="[", useRegex=True)
+
+    def test_worker_version_matches_core_project_version(self):
+        # 版本唯一来源是根目录 Directory.Build.props；本文件是模板：
+        # LogRAM.Core 构建时把 __LOGRAM_VERSION__ 替换为该版本后嵌入，客户端再与程序集版本核对。
+        props = AGENT_PATH.parents[2] / "Directory.Build.props"
+        match = re.search(r"<Version>([\d.]+)</Version>", props.read_text(encoding="utf-8-sig"))
+        self.assertIsNotNone(match)
+        self.assertEqual("__LOGRAM_VERSION__", worker.WORKER_VERSION)
+        # MCP Registry 清单的版本字段必须与唯一版本源一致（升版由 scripts/bump-version.ps1 同步）。
+        server_json = json.loads((AGENT_PATH.parents[2] / "LogRAM-mcp" / ".mcp" / "server.json").read_text(encoding="utf-8-sig"))
+        self.assertEqual(match.group(1), server_json["version"])
+        self.assertEqual(match.group(1), server_json["packages"][0]["version"])
 
     def test_chinese_and_mixed_byte_fast_paths(self):
         self.open(("ERROR 委托失败\nerror委托成功\n资金不足 😀123\nÉchec失败完成\néchec失败\n"

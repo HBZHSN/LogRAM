@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 
+WORKER_VERSION = "__LOGRAM_VERSION__"  # 模板占位符：构建时由 LogRAM.Core 将根目录 Directory.Build.props 的 Version 替换后嵌入；版本唯一来源见该文件。
 MAX_RESULTS = 1000
 MAX_REPLY_BYTES = 1024 * 1024
 MAX_SEARCH_REPLY_BYTES = 10 * 1024 * 1024

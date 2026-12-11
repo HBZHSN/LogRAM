@@ -4,7 +4,6 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.6.1</Version>
 
     <!-- NuGet .NET Tool + Official MCP Server package metadata -->
     <PackAsTool>true</PackAsTool>
@@ -28,4 +27,15 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
     <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
+
+  <!-- .mcp/server.json 的版本必须与唯一版本源（根 Directory.Build.props 的 Version）一致。
+       升版时运行 scripts\bump-version.ps1 一并同步；漂移时在此拦截，避免发出版本不一致的包。 -->
+  <Target Name="ValidateServerJsonVersion" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <_ServerJsonText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/.mcp/server.json'))</_ServerJsonText>
+      <_ServerJsonVersion>$([System.Text.RegularExpressions.Regex]::Match($(_ServerJsonText), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</_ServerJsonVersion>
+    </PropertyGroup>
+    <Error Condition="'$(_ServerJsonVersion)' != '$(Version)'"
+           Text=".mcp/server.json 版本 ($(_ServerJsonVersion)) 与当前版本 ($(Version)) 不一致：请运行 scripts\bump-version.ps1 同步后重试。" />
+  </Target>
 </Project>

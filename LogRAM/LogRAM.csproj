@@ -10,7 +10,6 @@
     <UseWPF>true</UseWPF>
     <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
     <Nullable>enable</Nullable>
-    <Version>1.6.1</Version>
   </PropertyGroup>
 
   <ItemGroup>

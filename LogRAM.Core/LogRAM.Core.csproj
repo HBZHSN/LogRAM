@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
-    <Version>1.6.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../LogRAM/Localization.cs" Link="Localization.cs" />
@@ -21,7 +20,8 @@
     <Compile Include="../LogRAM/CliOptions.cs" Link="CliOptions.cs" />
     <Compile Include="../LogRAM/CliRunner.cs" Link="CliRunner.cs" />
     <Compile Include="../LogRAM/SshSelfTest.cs" Link="SshSelfTest.cs" />
-    <EmbeddedResource Include="../LogRAM/Remote/ssh_agent.py" LogicalName="LogRAM.ssh_agent.py" />
+    <None Include="../LogRAM/Remote/ssh_agent.py" Link="ssh_agent.py" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)ssh_agent.py" LogicalName="LogRAM.ssh_agent.py" />
     <EmbeddedResource Include="../LogRAM/Remote/ssh_bootstrap.sh" LogicalName="LogRAM.ssh_bootstrap.sh" />
     <EmbeddedResource Include="../artifacts/ssh-worker/logram-ssh-linux-x64" LogicalName="LogRAM.logram-ssh-linux-x64"
       Condition="'$(IncludeSshWorkerPayloads)' != 'false' And Exists('../artifacts/ssh-worker/logram-ssh-linux-x64')" />
@@ -34,4 +34,16 @@
     <InternalsVisibleTo Include="LogRAM.SshWorker" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
+
+  <!-- ssh_agent.py 以模板形式维护在 LogRAM/Remote（占位符 __LOGRAM_VERSION__）：
+       构建时替换为根目录 Directory.Build.props 的 Version（唯一版本源）写入中间目录，
+       再作为嵌入资源随 Core 分发到远端。模板本身不写死版本号。 -->
+  <Target Name="GenerateSshAgentEmbedded" BeforeTargets="CoreCompile"
+          Inputs="../LogRAM/Remote/ssh_agent.py;../Directory.Build.props"
+          Outputs="$(IntermediateOutputPath)ssh_agent.py">
+    <PropertyGroup>
+      <_SshAgentText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../LogRAM/Remote/ssh_agent.py').Replace('__LOGRAM_VERSION__', '$(Version)'))</_SshAgentText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)ssh_agent.py" Lines="$(_SshAgentText)" Overwrite="true" Encoding="UTF-8" />
+  </Target>
 </Project>

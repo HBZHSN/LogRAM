@@ -35,14 +35,14 @@ Follow up with `read_log` using the same URI. SSH replies are limited to about 1
 
 ### Option 1: .NET Tool / `dnx` (Cross-Platform: Windows, macOS, Linux)
 
-Requires the [.NET 8+ Runtime / SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or .NET 10+ SDK for one-shot `dnx`):
+Requires the [.NET 8+ Runtime / SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or .NET 10+ SDK for one-shot `dnx`). Omitting `@<version>` uses the latest NuGet version; pin `LogRAM.Mcp@<version>` only when you need a specific release:
 
 ```json
 {
   "mcpServers": {
     "logram": {
       "command": "dnx",
-      "args": ["LogRAM.Mcp@1.6.1", "--yes"]
+      "args": ["LogRAM.Mcp", "--yes"]
     }
   }
 }
@@ -89,7 +89,7 @@ Each opened local log stays in RAM alongside its 8-byte-per-line index (~1.15–
 dotnet pack LogRAM-mcp/LogRAM-mcp.csproj -c Release -o artifacts/nuget
 
 # 2. Push to NuGet.org
-dotnet nuget push artifacts/nuget/LogRAM.Mcp.1.6.1.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
+dotnet nuget push artifacts/nuget/LogRAM.Mcp.*.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
 
 # 3. Publish to Official MCP Registry (requires mcp-publisher authenticated with GitHub)
 Push-Location LogRAM-mcp/.mcp

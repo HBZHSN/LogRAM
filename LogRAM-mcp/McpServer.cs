@@ -174,7 +174,7 @@ internal sealed class McpServer(string? sshConfigPath = null) : IDisposable
             {
                 name = "logram",
                 title = "LogRAM MCP",
-                version = typeof(McpServer).Assembly.GetName().Version?.ToString(3) ?? "1.6.1",
+                version = typeof(McpServer).Assembly.GetName().Version?.ToString(3) ?? "unknown",
                 description = "Fast in-memory search and bounded reads for large local and SSH logs."
             },
             instructions = "search_log and read_log reuse cached local logs and SSH sessions. Use ssh://<host-alias>/<path> for a remote log. Prefer max_results <= 100 and narrow context. Call close_log when the log is no longer needed."
