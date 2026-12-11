@@ -201,7 +201,7 @@ Both the standalone GUI (**SSH** button) and the Notepad++ plugin (**SSH** toolb
 4. Click **Connect / Browse** and filter remote entries as you type (`/var/log/a` lists entries in `/var/log/` starting with `a` after a 250 ms pause), or type a full path directly (`~` expands to the remote user's home directory).
 
 - LogRAM caches the selected worker under the remote user's `~/.cache/logram-ssh/` and checks its SHA-256 on every connection. It uploads the embedded program only when the cache is missing or the hashes differ. The remote account needs a writable home cache and standard Linux commands including `flock` and `sha256sum`.
-- Python builds its line index in one pass and uses ASCII byte matching and multiple processes for eligible searches. Native uses the same in-memory indexing, SIMD and multicore search as local LogRAM. Both enforce current Linux and cgroup memory limits with a reserve of **20% of available memory or 64 MiB**, whichever is larger.
+- Python builds its line index in one pass, uses ASCII byte matching for ASCII queries and caseless-anchor byte prefiltering with decode verification for Chinese and other caseless text, and supports multiple processes for eligible searches. Native uses the same in-memory indexing, SIMD and multicore search as local LogRAM. Both enforce current Linux and cgroup memory limits with a reserve of **20% of available memory or 64 MiB**, whichever is larger.
 - The footer displays unified `Free memory · In use` metrics per tab (remote tabs report the remote host's available memory and the worker process RSS, refreshed every 2 s while idle; disconnected workers show as unavailable rather than zero).
 - Searches report the full match count. Scroll down near the end of the loaded results to fetch the next batch of up to **~10 MiB**. Clicking **All** in secondary `Ctrl+F` find loads all remaining remote batches (up to ~10 MiB per transfer, cancellable) before filtering. Export uses the loaded results. Individual lines are capped at **16 KiB** and marked when truncated. Directory listings show up to **1,000 entries**, and you can type any path directly. Python uses its `re` regex syntax and Native uses .NET regex. Both apply a 2 s timeout per line.
 
@@ -325,7 +325,7 @@ Architecture, design decisions, and 1.4.0/1.5.0 verification records (in Chinese
 - Windows only and read-only; LogRAM does not edit log files.
 - Native SSH and local viewing load the full log into the worker's memory. Python SSH keeps a line index and uses the remote Linux page cache for the log contents.
 - Currently supports UTF-8 and GBK (GB2312) encodings.
-- Fast SIMD case-insensitive search applies to ASCII patterns; non-ASCII text falls back to a slower decoded path.
+- Chinese and other caseless text and mixed Chinese/English keywords use fast byte search; queries with non-ASCII cased characters prefilter candidate lines by a caseless byte anchor and then verify by decoding, while complex Unicode queries without such an anchor still decode line by line.
 - Large files require an initial line-indexing pass when first opened.
 
 ## License

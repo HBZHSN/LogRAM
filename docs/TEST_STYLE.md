@@ -92,7 +92,7 @@ dotnet run --project LogRAM.Npp.Viewer/LogRAM.Npp.Viewer.csproj -c Release --no-
 dotnet run --project LogRAM-mcp/LogRAM-mcp.csproj -c Release --no-build -- --self-test
 ```
 
-引擎自检覆盖 UTF-8/GBK、查询、取消、追加末行、截断和导出。协议自检覆盖 SSH 配置、启动、分页、回传上限与错误恢复。MCP 自检覆盖 Unicode 组合查询、上下文、缓存和刷新。 [引擎自检](../LogRAM.Npp.Viewer/SelfTest.cs) · [SSH 自检](../LogRAM/SshSelfTest.cs) · [协议测试](../scripts/test_ssh_agent.py) · [MCP 自检](../LogRAM-mcp/McpServer.cs)
+引擎自检覆盖 UTF-8/GBK、查询、取消、追加末行、截断和导出，并覆盖中文、混合大小写、Emoji、GBK 边界字节、正则字面量预筛选与无锚点 Unicode 回退的快速路径。协议自检覆盖 SSH 配置、启动、分页、回传上限与错误恢复。MCP 自检覆盖 Unicode 组合查询、上下文、缓存和刷新。 [引擎自检](../LogRAM.Npp.Viewer/SelfTest.cs) · [SSH 自检](../LogRAM/SshSelfTest.cs) · [协议测试](../scripts/test_ssh_agent.py) · [MCP 自检](../LogRAM-mcp/McpServer.cs)
 
 ## 界面与真实环境
 

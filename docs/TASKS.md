@@ -248,3 +248,23 @@
 | `%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe` | `--self-test` 通过；stdio `initialize` 返回版本 `1.6.0`，`tools/list` 含四个工具；`codex mcp get logram` 仍指向该安装位置。 |
 
 已保存的 SSH 方案设置保持不变（显式选 Python 的用户仍直接使用 Python），未保存该字段的设置在本次升级后默认为 Native。待验证项：Notepad++ 便携宿主集成回归、真实 Linux arm64 主机，以及 Native 已连接但打开阶段才失败的回退路径（本次真实 SSH 验证覆盖连接/部署阶段回退，打开阶段回退与连接层共用同一重试路径）。GitHub 1.6.0 发布资产、NuGet/官方 MCP Registry、winget/Scoop 清单与官网下载版本本次未更新，仍指向已发布的 1.5.0。
+
+### T-011
+
+2026-12-11 让中文关键词在不区分大小写时走快速搜索：普通搜索按统一规划选择精确字节或 ASCII 忽略大小写字节搜索，含非 ASCII 大小写字符的查询走无大小写锚点预筛选后解码验证，GBK 查询统一验证候选行；高级搜索、行范围搜索与结果二次查找复用同一规划，正则先提取顶层析取分支的强制字面量预筛选；SSH Python 工作进程同步字节锚点扫描与逐行锚点检查，Native 经本地引擎同步受益。版本升级到 1.6.1，并用 `scripts/update-local.ps1 -Version 1.6.1` 更新本机 GUI、CLI 与 MCP。 [搜索策略](impl-spec/001-local-log.md#搜索策略) · [需求记录](INTAKE.md#2026-12-11-中文快速搜索)
+
+验证环境为 Windows 11（Intel Core Ultra 7 270K Plus）、.NET SDK `11.0.100-rc.1.26425.128`（目标 `net8.0` / `net8.0-windows`）和本机 Python。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` | 6 个项目通过，0 错误、0 警告。 |
+| `python -B scripts/test_ssh_agent.py` | 16 项通过，跳过 1 项 Linux 多进程项。新增中文、混合大小写、Emoji 与 GBK 字节路径用例。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --self-test` | 通过。覆盖中文忽略大小写精确字节、ASCII 与中文混合、Emoji/数字、含非 ASCII 大小写字符的锚点候选、无锚点时回退解码的 `Москва` 语义、GBK 候选验证与第二字节误命中防护、高级搜索、正则字面量预筛选、行范围搜索和二次查找。 |
+| NPP 查看器 `--ui-self-test`、MCP `--self-test`、CLI `--ssh-self-test`、`LogRAM.exe --ssh-ui-self-test <临时目录>` | 均通过。 |
+| 本机打开文档纯搜索计时（199,089,468 字节、2,200,000 行合成中文日志，暖态重复搜索） | 不区分大小写搜索 `委托失败` 约 24 ms（22 条），对照 `ERROR` 约 40 ms（44 条）；正则 `委托失败\|资金不足` 约 44 ms（44 条）。 |
+
+#### 本机部署
+
+2026-12-11 以 `scripts/update-local.ps1 -Version 1.6.1` 将四个托管项目与 NPP 查看器、`Version.rc`、`server.json`、MCP 版本回退值和 MCP README 示例版本同步到 1.6.1，发布并安装 GUI、CLI 与 MCP。四处安装文件的文件版本均为 `1.6.1.0`，CLI 与 MCP 的 SHA-256 与发布产物一致（CLI `3DAB1660…`、MCP `C9213095…`、GUI `F723DEF6…`）。旧文件备份为同目录 `*-1.6.0-20261211-135717.exe.bak`。脚本的安装后自检（两个 CLI 路径的 `--ssh-self-test`、MCP `--self-test` 与 stdio `initialize`/`tools/list`、GUI `--ssh-self-test` 与 `--ssh-ui-self-test`）全部通过。运行中的旧 GUI/MCP 进程在替换时已改名备份，下次启动读取新文件。安装路径 CLI 对同一合成样例以 `-s 委托失败 --count-only` 端到端（含载入）返回 22 条，约 282 ms。
+
+待验证项：真实远程 Linux OpenSSH 主机上的 Python 中文搜索与 Notepad++ 便携宿主集成回归本次未执行；GitHub 1.6.1 发布资产、NuGet/官方 MCP Registry、winget/Scoop 清单与官网下载版本本次未更新，仍指向已发布的 1.5.0。

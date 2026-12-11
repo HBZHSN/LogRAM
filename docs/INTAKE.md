@@ -29,3 +29,7 @@
 ## 2026-12-11 SSH 默认方案调整
 
 用户要求 SSH 默认使用 Native，界面底部显示当前实际使用的方案；Native 有问题时自动回退 Python，且每次连接都先尝试 Native，除非设置明确为 Python；版本升级到 1.6.0，并更新本机 MCP 与 CLI 应用程序。 [T-010](TASKS.md#t-010) · [ADR-001](ADR/001-ssh-remote-worker.md#2026-12-11-native-默认与-python-回退)
+
+## 2026-12-11 中文快速搜索
+
+用户要求让中文关键词在不区分大小写时也能走快速搜索，同步普通、高级、行范围、二次查找、GBK、正则预筛选与 SSH Python 工作进程；完成后升级到 1.6.1，并用本机更新脚本更新本机 GUI、CLI 与 MCP。 [T-011](TASKS.md#t-011) · [搜索策略](impl-spec/001-local-log.md#搜索策略)
