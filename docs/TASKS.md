@@ -181,7 +181,7 @@
 
 ### T-009
 
-2026-12-11 增加 SSH Python 和 Native 方案。默认 Python，独立 GUI 在设置中选择，Notepad++ 在 SSH 对话框选择，MCP 可用 `LOGRAM_SSH_BACKEND=native`。Native 复用本地日志引擎。Python 改为 16 MiB 读取块、单遍索引、ASCII 字节匹配及最多四进程搜索。两种方案按 SHA-256 复用远端缓存。 [用户需求](INTAKE.md#2026-12-11-ssh-方案) · [实现规格](impl-spec/002-ssh-log.md) · [使用说明](../README.zh-CN.md#ssh-远程日志)
+2026-12-11 增加 SSH Python 和 Native 方案。默认 Python，独立 GUI 在设置中选择，Notepad++ 在 SSH 对话框选择，MCP 可用 `LOGRAM_SSH_BACKEND=native`。Native 复用本地日志引擎。Python 改为 16 MiB 读取块、单遍索引、ASCII 字节匹配及最多四进程搜索。两种方案按 SHA-256 复用远端缓存。 [用户需求](INTAKE.md#2026-12-11-ssh-方案) · [实现规格](impl-spec/002-ssh-log.md) · [使用说明](GUIDE.zh-CN.md#ssh-远程日志)
 
 验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`、Python 3.14.3、Notepad++ 8.9.8.1 x64/x86 专用便携目录，以及 WSL2 Ubuntu 24.04 隔离 OpenSSH 9.6p1、Python 3.12.3、.NET SDK 8.0.422 和 Clang 18。
 
@@ -388,3 +388,19 @@
 | `gh pr create`（nppPluginList #1329） | PR 已创建（提交时状态为 open，待上游合并）。 |
 
 待验证项：官方插件列表 PR 合并前，Plugins Admin 中仍显示 1.5.0（手动包已可安装 1.6.3）；`microsoft/winget-pkgs` 提交与 NuGet（`LogRAM.Mcp`）推送本次未做（仓内清单已备、README 的 dnx 示例仍指 1.5.0，正式推送时再同步）；正在运行的 GUI 与本会话 MCP 进程仍是旧进程，重启后生效（磁盘上的本机安装已是 1.6.3）。
+
+### T-019
+
+2026-12-11 全面重构 LogRAM 双语官网、`README.md` 与 `README.zh-CN.md`：中英文统一品牌 Slogan `FAST IS EVERYTHING`；新增单一数据源 SVG 图表生成器 `site/charts.py`，由 `benchmarks/results.json` 与 `benchmarks/agent-benchmark-2026-12-11.json` 自动产出 8 张深浅色双语 GitHub 兼容 SVG 图表（`docs/images/charts/`）供官网与 README 复用，同步扩展 `.github/workflows/pages.yml` 路径触发为 `benchmarks/*.json` 并刷新 `docs/images/social-preview.png`（1280×640，移除过时版本号标签）；重构 22 页静态官网为深浅双主题与响应式布局（首页含真实产品舞台切换、100 MB / 1 GB / 5 GB 交互式检索竞赛组件、AI Agent 10 轮配对实测卡片、Bento 核心能力可视化与四入口选项卡，子页同步更新至 1.6.3 真实能力含 SSH Native AOT + Python 回退、MCP `ssh://`、中文快搜与三栏行号固定，保留全部 URL、`sitemap.xml`、`robots.txt`、`llms.txt` 与 JSON-LD 并修正 `llms.txt` 旧 `npp-` tag 链接）；将中英文 README 精简至视觉优先的 ~113 行项目门面，详细操作、快捷键、SSH/CLI/MCP 说明、竞品对比、FAQ 与构建自检迁移至 [docs/GUIDE.md](GUIDE.md) 与 [docs/GUIDE.zh-CN.md](GUIDE.zh-CN.md)，并同步更新仓内文档相对锚点链接。本次未修改软件业务逻辑。
+
+验证环境为 Windows 11、Python `3.14.3`、Node.js `v22.20.0`、Google Chrome `159.0.8154.58`（headless CDP）。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `python -B site/build.py` | 通过：生成 22 页 HTML + 8 张共享 SVG + `sitemap.xml` / `robots.txt` / `llms.txt`，全部 SEO 标题/描述长度与去重断言通过。 |
+| `.\scripts\bump-version.ps1 -CheckOnly` | 通过：`1.6.3` 与唯一版本源一致。 |
+| 静态站完整性校验脚本 | 通过：22 页 HTML、22 条 Sitemap URL、全部 JSON-LD、内部链接与静态资源 0 错误，无残留 `npp-` 旧发布链接。 |
+| 全仓 Markdown 链接与锚点校验脚本 | 通过：27 份 `.md`、364 处相对链接/锚点、32 处 HTML 媒体引用 0 断链、0 失效锚点。 |
+| Headless Chrome CDP 渲染与交互回归 | 通过：1440px 桌面（EN/ZH、深/浅色）与 390px 移动端（EN/ZH）均 0 横向溢出、0 控制台错误、0 网络请求失败；实测 NPP 舞台切换、5 GB 竞赛回放（`16.97 s` / `~226.22 s` / `DONE · 13.3× faster`）、MCP 选项卡、主题切换及 README 深浅色模拟渲染均通过视觉核验。 |
+
+待验证项：推送后核对 GitHub Pages 工作流自动部署线上站点效果；如希望仓库 Social Preview 同步为新版无版本号卡片，需在 GitHub 仓库网页 `Settings → General → Social preview` 手动重新上传 `docs/images/social-preview.png`。
