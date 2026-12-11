@@ -9,6 +9,10 @@
 3. CLI 和 MCP 走 `LogQueryEngine`，行范围从 1 起算，起止行均包含在查询范围内。文本或正则条件、包含任一、包含全部和排除任一共同约束命中。返回可选上下文时合并重叠范围，并用 `isMatch` 标明返回的命中行。JSON 的 `matchCount` 是总匹配数，`returnedMatchCount` 是受上限约束的返回数。 [查询引擎](../../LogRAM/LogQuery.cs) · [CLI 参数](../../LogRAM/CliOptions.cs) · [MCP 契约](../../LogRAM-mcp/McpServer.cs)
 4. GUI/NPP 标签、CLI 命令和 MCP 进程各自管理文档。MCP 以规范化的绝对路径标识缓存，使用同一编码查询时可复用。切换编码会重新加载。`search_log` 默认返回最多 100 个匹配，可调到 1000。`read_log` 一次最多读 2000 行，`list_open_logs` 返回已缓存路径和占用，`close_log` 释放指定缓存或全部缓存。 [MCP 契约](../../LogRAM-mcp/McpServer.cs)
 
+## 独立 GUI 的跨页选区
+
+原文按日志行号记录选区，搜索结果、固定行和二次搜索按各自列表的行位置记录选区，端点使用行内字符位置。翻页后仅高亮可见部分。复制原文时按页读取选区，复制结果和右侧栏时读取对应列表。切换文档或重新搜索时清除相应选区。 [文本框](../../LogRAM/PagedLogTextBox.cs) · [复制命令](../../LogRAM/MainWindow.LogCopy.cs)
+
 ## 刷新与失败恢复
 
 - 桌面实时刷新检查文件增长并追加索引，从变动前的末行继续匹配。文件缩小时，独立 GUI 尝试重开，NPP 暂停实时并提示手动刷新。独立 GUI 重开时先释放旧文档，NPP 手动刷新先打开新副本，峰值内存可能容纳两份正文。同大小替换可通过手动刷新读取。 [GUI](../../LogRAM/MainWindow.xaml.cs) · [NPP 查看器](../../LogRAM.Npp.Viewer/ViewerForm.cs) · [本地实现](../../LogRAM/LogFileDocument.cs)

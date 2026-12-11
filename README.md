@@ -177,6 +177,7 @@ See [LogRAM.Npp/README.md](LogRAM.Npp/README.md) (Chinese) for detailed plugin b
 3. Enter a query and press `Enter`; toggle regex, case sensitivity, or **Advanced Search** when needed.
 4. Click a search result to jump to its source line. Click a result's line number to **pin** key events chronologically on the right pane across searches, or press `Ctrl+F` inside the results pane for secondary filtering.
 5. Use **Refresh** to reload the file or **Live** to follow appended output.
+6. Hold the left mouse button and scroll to extend a text selection beyond the visible page. Release the button, then press `Ctrl+C` or choose **Copy** from the context menu.
 
 | Shortcut | Action |
 | --- | --- |

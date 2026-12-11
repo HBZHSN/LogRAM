@@ -164,3 +164,17 @@
   - MCP：`%LOCALAPPDATA%\Programs\LogRAM\LogRAM-mcp.exe`（原版本备份为 `LogRAM-mcp-1.5.1-20261209-103851.exe.bak`，运行中的旧 MCP 进程保留到客户端重启），`--self-test` 通过。
   - CLI：`%USERPROFILE%\.local\bin\LogRAM-cli.exe` 与 `C:\Program Files\LogRAM\LogRAM-cli.exe`（原 1.5.0 均已备份为 `LogRAM-cli-1.5.0-20261209-103851.exe.bak`），两处 `--ssh-self-test` 均通过。
 - 待验证项：真实远程 Linux OpenSSH 主机端到端联调与 Notepad++ 便携宿主集成回归本次未执行，可按 [复验指南](TEST_STYLE.md#界面与真实环境) 安排。
+
+### T-008
+
+2026-12-11 修复独立 GUI 原文、搜索结果和右侧栏因滚动换页而丢失选区的问题。拖选起点随原文行号或结果位置保留，滚出视野的内容仍可复制。 [选区规格](impl-spec/001-local-log.md#独立-gui-的跨页选区) · [AC-01](TEST_STYLE.md#ac-01-本地桌面查看)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`、.NET Desktop Runtime `8.0.29` 和 Python `3.14.3`。
+
+| 命令 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64 --no-restore` | 5 个项目通过，0 错误、0 警告。 |
+| `LogRAM/bin/x64/Release/net8.0-windows/LogRAM.exe --ssh-ui-self-test <输出目录>` | 通过。用本机 Python 工作进程和程序化滚轮事件核对向上及向下跨页拖选，比较三栏选区离屏后的复制文本，并核对复制命令的目标。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --ui-self-test` | 查看器现有交互回归通过。 |
+
+待验证项包括实体鼠标、系统剪贴板和真实 OpenSSH。当前提交用于独立 GUI，本机安装版尚未更新。
