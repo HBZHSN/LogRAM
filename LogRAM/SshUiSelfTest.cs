@@ -49,8 +49,9 @@ internal static class SshUiSelfTest
             var expectedMemory = Loc.S.MemoryActive((string)Call(window, "FormatBytes", remote.MemoryStatus!.AvailableBytes)!, (string)Call(window, "FormatBytes", remote.MemoryUsage)!);
             Check(Get<TextBlock>(window, "MemoryStatusTextBlock").Text == expectedMemory, "footer uses the selected remote host and worker rather than local memory");
             // 本机 Python 工作进程冒充 Native 回退后的文档（请求 Native，实际 Python）。
-            Check(Get<TextBlock>(window, "SshBackendStatusTextBlock").Text == Loc.S.SshBackendStatus(SshBackend.Python, fellBack: true),
-                "footer shows the actual SSH backend with Native fallback noted");
+            Check(Get<TextBlock>(window, "SshBackendStatusTextBlock").Text == Loc.S.SshBackendStatus(SshBackend.Python, fellBack: true, remote.WorkerVersion) &&
+                remote.WorkerVersion == SshSession.ExpectedWorkerVersion,
+                "footer shows the actual SSH backend, Native fallback and remote worker version");
             Get<TextBox>(window, "SearchTextBox").Text = "error";
             await (Task)Call(window, "StartSearchAsync")!;
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);

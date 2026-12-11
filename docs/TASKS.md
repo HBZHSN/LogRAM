@@ -339,3 +339,19 @@
 | `python -B scripts/test_ssh_agent.py` | 17 项通过，跳过 1 项 Linux 多进程项。 |
 
 待验证项：实体鼠标在原文行号列上的点击定位（自检以 WPF 的 `TogglePinLogLine` 与 NPP 的 `HandleSourceCellClick` 入口验证切换逻辑，WPF 的行号坐标换算与搜索区共用同一处理）与 NPP 便携宿主集成回归（`scripts/test-npp.ps1`）本次未执行；提交时 T-014 滚动条改动先行落入版本库，本任务在其上叠加，提交后在干净检出上复跑上述自检。
+
+### T-016
+
+2026-12-11 修正 SSH Native 中文搜索慢的部署遗漏并增加远端版本显示：1.6.1 本机安装嵌入的仍是此前构建的旧 Native 二进制（`artifacts/ssh-worker/` 没有随本地引擎改动重建，远端哈希核对命中旧缓存，中文不区分大小写继续逐行解码）。两个工作进程在就绪消息中报告版本（Python 模板由构建替换 `__LOGRAM_VERSION__`，Native 报告 Core 程序集版本），客户端连接时核对期望版本，不一致（含无版本字段的旧二进制）即重新连接并强制上传当前构建，下一轮再核对；独立 GUI 底部状态与 NPP 状态条在方案旁显示远端版本（如 `SSH：Native · 远端 v1.6.2`，无版本时显示未知），MCP 远程响应新增 `sshWorkerVersion` 字段。在 Docker（`mcr.microsoft.com/dotnet/sdk:8.0` + Clang 与 aarch64 交叉工具链，`objcopy`/`strip` 用交叉版垫片）重建 linux-x64/arm64 工作进程，并以 `scripts/update-local.ps1 -SkipVersionUpdate` 发布安装当前 1.6.2（[T-012](TASKS.md#t-012) 唯一版本源）。 [SSH 规格](impl-spec/002-ssh-log.md) · [T-011](TASKS.md#t-011)
+
+验证环境为 Windows 11、.NET SDK `11.0.100-rc.1.26425.128`（目标 `net8.0` / `net8.0-windows`）、本机 Python 与 Docker SDK 8.0 容器。
+
+| 命令或测试 | 结果 |
+| --- | --- |
+| `.\scripts\bump-version.ps1 -CheckOnly` | 通过，当前版本 1.6.2 与唯一版本源一致。 |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64` 与 Python、NPP 查看器、CLI、MCP、GUI 自检 | 均通过（Python 17 项含工作进程版本模板与就绪版本断言；GUI/NPP 界面自检含底部远端版本断言）。 |
+| Docker 中对同一 199,089,182 字节中文样例的新旧 Native 二进制协议直测 | 旧二进制就绪消息无版本字段，搜索 `委托失败` 约 0.47 秒（22 条）；新二进制报告 `1.6.2`，搜索约 0.02 秒（22 条）。 |
+| `scripts/build-ssh-worker.sh linux-x64/linux-arm64`（Docker 容器内） | 双架构 ELF 重建成功（x64 与 arm64 架构字节核对无误）；`ssh_bootstrap.sh` 语法检查通过。 |
+| `.\scripts\update-local.ps1 -SkipVersionUpdate` | 1.6.2 发布并安装完成，安装后自检全部通过；旧安装备份为同目录 `*-1.6.2-20261211-143341.exe.bak`。 |
+
+待验证项：真实远程 Linux OpenSSH 主机复测需重启本机 GUI 后重新连接（客户端按哈希上传新二进制，底部应显示 `SSH：Native · 远端 v1.6.2`）；Notepad++ 便携宿主集成回归本次未执行。

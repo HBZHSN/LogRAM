@@ -470,7 +470,9 @@ internal static class SelfTest
             viewer.CloseResultFindBar();
             Call(viewer, "DocumentStatus");
             Check(Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("linux-prod") &&
-                  Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("Python"), "status bar shows remote host, actual SSH backend and memory");
+                  Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains("Python") &&
+                  Field<ToolStripStatusLabel>(viewer, "_status").Text!.Contains(SshSession.ExpectedWorkerVersion),
+                "status bar shows remote host, actual SSH backend, remote worker version and memory");
 
             using (var sshDialog = new SshOpenForm(parent.Handle, dark: true) { StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false })
             {

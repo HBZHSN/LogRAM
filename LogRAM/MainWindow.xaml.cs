@@ -2921,7 +2921,7 @@ public sealed partial class MainWindow : Window
         Title = Path.GetFileName(_document.FilePath);
         if (_document is SshLogDocument remote)
         {
-            SshBackendStatusTextBlock.Text = Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython);
+            SshBackendStatusTextBlock.Text = Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython, remote.WorkerVersion);
             SshBackendStatusTextBlock.ToolTip = Loc.S.SshBackendTip;
         }
         else

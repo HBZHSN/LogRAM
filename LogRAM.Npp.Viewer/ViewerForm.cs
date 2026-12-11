@@ -841,10 +841,10 @@ internal sealed partial class ViewerForm : Form
             var name = Path.GetFileName(remote.Target.Path.TrimEnd('/', '\\'));
             if (string.IsNullOrEmpty(name)) name = remote.Target.Path;
             _status.Text = remote.MemoryStatus is { } mem
-                ? T($"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython)} | 远程可用 {mem.AvailableBytes / 1048576.0:N1} MB · 占用 {mem.ProcessBytes / 1048576.0:N1} MB",
-                    $"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython)} | Free {mem.AvailableBytes / 1048576.0:N1} MB · Worker {mem.ProcessBytes / 1048576.0:N1} MB")
-                : T($"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython)} | 无法获取远程内存",
-                    $"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython)} | Remote memory unavailable");
+                ? T($"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython, remote.WorkerVersion)} | 远程可用 {mem.AvailableBytes / 1048576.0:N1} MB · 占用 {mem.ProcessBytes / 1048576.0:N1} MB",
+                    $"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython, remote.WorkerVersion)} | Free {mem.AvailableBytes / 1048576.0:N1} MB · Worker {mem.ProcessBytes / 1048576.0:N1} MB")
+                : T($"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython, remote.WorkerVersion)} | 无法获取远程内存",
+                    $"{name} ({remote.Target.Host}) | {remote.EncodingKind} | {Loc.S.SshBackendStatus(remote.ActualBackend, remote.FellBackToPython, remote.WorkerVersion)} | Remote memory unavailable");
             return;
         }
         _status.Text = $"{Path.GetFileName(_current.Document.FilePath)} | {_current.Document.EncodingKind} | {_current.Document.MemoryUsage / 1048576.0:N1} MB";
