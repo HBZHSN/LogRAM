@@ -1502,6 +1502,12 @@ public sealed partial class MainWindow : Window
 
     private void MainLog_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        // 点击原文行号是固定切换，不是正文点击，不清除跳转高亮。
+        if (IsDescendantOf(e.OriginalSource as DependencyObject, LogLineNumberBorder))
+        {
+            return;
+        }
+
         ClearLogHighlight();
     }
 
@@ -2706,6 +2712,7 @@ public sealed partial class MainWindow : Window
         LogLineNumberBox.Text = numbers.ToString();
         LogContentBox.ShowPage(_currentLineNumber, content.ToString(), preserveSelection);
         UpdateLogHighlight();
+        ScheduleLogPinMarkers();
         ScheduleLogHorizontalScrollState();
     }
 

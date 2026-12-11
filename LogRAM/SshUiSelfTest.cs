@@ -277,6 +277,35 @@ internal static class SshUiSelfTest
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(searchResults.Count == 3 && Get<TextBox>(window, "SideLineNumberBox").Text == "2\n5" &&
                 secondaryTab.Visibility == Visibility.Collapsed, "new pure-numeric case-insensitive search keeps pinned lines and clears secondary tab");
+
+            // Req 3b: pinning from the source (top) pane, not only from search results.
+            await (Task)Call(window, "LoadPageByLineNumberAsync", 1L, true, false)!;
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            var logLineNumberBorder = Get<Border>(window, "LogLineNumberBorder");
+            Check(logLineNumberBorder.Cursor == Cursors.Hand &&
+                  logLineNumberBorder.ToolTip?.ToString() == Loc.S.PinLineNumberTip,
+                "source line numbers advertise pinning like result line numbers");
+            Check(window.TogglePinLogLine(2), "clicking a source line number pins that line"); // line 3, not a 404 result
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(Get<TextBox>(window, "SideLineNumberBox").Text == "2\n3\n5",
+                "source-pane pin joins the same ascending timeline as result pins");
+            await WaitUntilAsync(() => Get<Canvas>(window, "LogPinMarkersCanvas").Children.Count > 0);
+            Check(Get<Canvas>(window, "LogPinMarkersCanvas").Children.Count >= 6,
+                "source pane shows pin markers for pinned lines 2, 3 and 5");
+            Snapshot(window, Path.Combine(outputPath, "source-pin-dark.png"));
+            Check(!window.TogglePinLogLine(2), "clicking a pinned source line number unpins it");
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(Get<TextBox>(window, "SideLineNumberBox").Text == "2\n5", "source-pane unpin restores the result pins");
+            Check(!window.TogglePinLogLine(999), "source line number handler ignores out-of-range lines");
+            var logPinMenuItem = Get<MenuItem>(window, "LogPinMenuItem");
+            logPinMenuItem.Tag = new LogSearchResult(6, 0, "中文错误 404 委托失败");
+            Call(window, "LogPinMenuItem_Click", logPinMenuItem, new RoutedEventArgs());
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(Get<TextBox>(window, "SideLineNumberBox").Text == "2\n5\n6",
+                "source context menu pins a line outside the current results");
+            Call(window, "LogPinMenuItem_Click", logPinMenuItem, new RoutedEventArgs());
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(Get<TextBox>(window, "SideLineNumberBox").Text == "2\n5", "source context menu unpins the line again");
             window.CloseResultFindBar();
             Check(Get<Border>(window, "ResultFindBar").Visibility == Visibility.Collapsed, "closing find bar hides it");
             Call(window, "ClearRightPaneButton_Click", Get<Button>(window, "ClearRightPaneButton"), new RoutedEventArgs());

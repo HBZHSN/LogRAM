@@ -86,7 +86,7 @@ dotnet run --project LogRAM-cli/LogRAM-cli.csproj -c Release -- --benchmark 'C:\
 - Open and search multi-gigabyte log files; the standalone GUI checks available physical memory before loading.
 - Multi-tab browsing; files opened again from Windows Explorer are forwarded to the existing window.
 - Plain text, regular expressions, case sensitivity, and include/exclude (`in(...);notin(...)`) queries.
-- Streaming, cancellable search results; pin key lines to a chronological right-hand timeline pane across searches; run VS Code-style secondary `Ctrl+F` find inside results with dual right-pane tabs; jump to source context and export results.
+- Streaming, cancellable search results; pin key lines by clicking a line number in search results or in the source pane (or right-clicking the line) to a chronological right-hand timeline pane across searches, with pin markers shown in all three line-number columns; run VS Code-style secondary `Ctrl+F` find inside results with dual right-pane tabs; jump to source context and export results.
 - Manual refresh and real-time live tail for appended log output.
 - UTF-8 and GBK (GB2312) encoding support.
 - Remote Linux log viewing over SSH in both the standalone GUI and the Notepad++ plugin — indexing, search, and live append run remotely without downloading full logs.
@@ -175,7 +175,7 @@ See [LogRAM.Npp/README.md](LogRAM.Npp/README.md) (Chinese) for detailed plugin b
 1. Click **Open** and select a log file (or drag and drop / pass via Explorer).
 2. Choose **UTF-8** or **GBK** to match the file encoding.
 3. Enter a query and press `Enter`; toggle regex, case sensitivity, or **Advanced Search** when needed.
-4. Click a search result to jump to its source line. Click a result's line number to **pin** key events chronologically on the right pane across searches, or press `Ctrl+F` inside the results pane for secondary filtering.
+4. Click a search result to jump to its source line. Click a line number in the search results or in the source (top) pane — or right-click a line and choose **Pin line** — to **pin** key events chronologically on the right pane across searches; the line does not need to be a current match, and the source pane shows the same pin markers. Press `Ctrl+F` inside the results pane for secondary filtering.
 5. Use **Refresh** to reload the file or **Live** to follow appended output.
 6. Hold the left mouse button and scroll to extend a text selection beyond the visible page. Release the button, then press `Ctrl+C` or choose **Copy** from the context menu.
 

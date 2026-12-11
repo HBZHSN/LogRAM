@@ -17,6 +17,10 @@
 
 原文按日志行号记录选区，搜索结果、固定行和二次搜索按各自列表的行位置记录选区，端点使用行内字符位置。翻页后仅高亮可见部分。复制原文时按页读取选区，复制结果和右侧栏时读取对应列表。切换文档或重新搜索时清除相应选区。 [文本框](../../LogRAM/PagedLogTextBox.cs) · [复制命令](../../LogRAM/MainWindow.LogCopy.cs)
 
+## 桌面固定行
+
+独立 GUI 与 NPP 查看器的固定集合共用按行号升序的快照列表。搜索结果行号、右侧栏行号和原文（顶部日志）行号点击均切换同一集合（`TogglePinResult` / `LogSession.TogglePin`），原文和结果的右键菜单提供相同的固定或取消固定入口；固定后原文、结果和右侧栏三处行号列都渲染固定标记，取消固定或清空时同步刷新。原文入口取当前页的实际行文本，不要求该行是当前搜索命中；远程文档只有在该行属于已回传的当前页（`HasSourcePage` / 当前页行集合）时才允许从原文固定。实时追加改动已固定的末行时，沿用既有的固定快照刷新逻辑。 [WPF 搜索分栏](../../LogRAM/MainWindow.SearchPane.cs) · [WPF 原文区](../../LogRAM/MainWindow.xaml.cs) · [NPP 搜索分栏](../../LogRAM.Npp.Viewer/ViewerForm.SearchPane.cs)
+
 ## 刷新与失败恢复
 
 - 桌面实时刷新检查文件增长并追加索引，从变动前的末行继续匹配。文件缩小时，独立 GUI 尝试重开，NPP 暂停实时并提示手动刷新。独立 GUI 重开时先释放旧文档，NPP 手动刷新先打开新副本，峰值内存可能容纳两份正文。同大小替换可通过手动刷新读取。 [GUI](../../LogRAM/MainWindow.xaml.cs) · [NPP 查看器](../../LogRAM.Npp.Viewer/ViewerForm.cs) · [本地实现](../../LogRAM/LogFileDocument.cs)

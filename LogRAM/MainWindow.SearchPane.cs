@@ -42,6 +42,7 @@ public sealed partial class MainWindow
     private int _currentResultFindIndex = -1;
     private readonly DispatcherTimer _resultFindDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private bool _resultFindDirty;
+    private bool _logPinMarkersPending;
     private bool _searchPinMarkersPending;
     private bool _sidePinMarkersPending;
     private bool _searchFindHighlightPending;
@@ -72,6 +73,8 @@ public sealed partial class MainWindow
     private void ApplySearchPaneLanguage()
     {
         var s = Loc.S;
+        LogLineNumberBorder.ToolTip = s.PinLineNumberTip;
+        LogPinMenuItem.Header = s.PinLineMenu;
         SearchLineNumberBorder.ToolTip = s.PinLineNumberTip;
         SearchPinMenuItem.Header = s.PinLineMenu;
         SidePinMenuItem.Header = s.UnpinLineMenu;
@@ -103,6 +106,7 @@ public sealed partial class MainWindow
             UpdateSidePageLineCount(SideContentBox.ActualHeight);
         }
 
+        ScheduleLogPinMarkers();
         ScheduleSearchPinMarkers();
         ScheduleSidePinMarkers();
         ScheduleSearchFindHighlight();
@@ -111,6 +115,7 @@ public sealed partial class MainWindow
     private void ApplySearchPaneTheme()
     {
         UpdateRightPaneTabAppearance();
+        ScheduleLogPinMarkers();
         ScheduleSearchPinMarkers();
         ScheduleSidePinMarkers();
         ScheduleSearchFindHighlight();
@@ -156,6 +161,7 @@ public sealed partial class MainWindow
             _isSyncingResultFindUi = false;
             ResultFindBar.Visibility = Visibility.Collapsed;
             SearchFindHighlightBar.Visibility = Visibility.Collapsed;
+            LogPinMarkersCanvas.Children.Clear();
             SearchPinMarkersCanvas.Children.Clear();
             SidePinMarkersCanvas.Children.Clear();
             SideLineNumberBox.Clear();
@@ -259,6 +265,7 @@ public sealed partial class MainWindow
         RefreshSideTextBoxes();
         UpdateSideScrollAvailability();
         UpdateSideScrollThumb();
+        ScheduleLogPinMarkers();
         ScheduleSearchPinMarkers();
     }
 
@@ -815,8 +822,76 @@ public sealed partial class MainWindow
         RefreshSideTextBoxes();
         UpdateSideScrollAvailability();
         UpdateSideScrollThumb();
+        ScheduleLogPinMarkers();
         ScheduleSearchPinMarkers();
         ScheduleSidePinMarkers();
+    }
+
+    // 原文区（顶部日志）与搜索结果共用同一固定集合，行号点击只是入口不同。
+    internal bool TogglePinLogLine(int lineInView)
+    {
+        if (_isRefreshingLive || _document is null || lineInView < 0 || lineInView >= _logLines.Count)
+        {
+            return false;
+        }
+
+        var line = _logLines[lineInView];
+        var wasPinned = _pinnedLineNumbers.Contains(line.LineNumber);
+        TogglePinResult(new LogSearchResult(line.LineNumber, line.StartOffset, line.Text), switchToPinnedTab: true);
+        return !wasPinned;
+    }
+
+    private void LogLineNumberBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_isRefreshingLive || _document is null || _logLines.Count == 0)
+        {
+            return;
+        }
+
+        var visibleCount = Math.Min(_pageLineCount, _logLines.Count);
+        var lineInView = GetLineIndexAtY(LogLineNumberBox, e.GetPosition(LogLineNumberBox).Y, visibleCount);
+        if (lineInView < 0)
+        {
+            return;
+        }
+
+        TogglePinLogLine(lineInView);
+        LogContentBox.Focus();
+        e.Handled = true;
+    }
+
+    private void LogContentBox_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var visibleCount = Math.Min(_pageLineCount, _logLines.Count);
+        var lineInView = GetLineIndexAtY(LogContentBox, Mouse.GetPosition(LogContentBox).Y, visibleCount);
+        if (lineInView < 0 && LogContentBox.LineCount > 0)
+        {
+            lineInView = LogContentBox.GetLineIndexFromCharacterIndex(LogContentBox.CaretIndex);
+        }
+
+        if (_document is not null && lineInView >= 0 && lineInView < _logLines.Count)
+        {
+            var line = _logLines[lineInView];
+            LogPinMenuItem.Tag = new LogSearchResult(line.LineNumber, line.StartOffset, line.Text);
+            LogPinMenuItem.IsEnabled = true;
+            LogPinMenuItem.Header = _pinnedLineNumbers.Contains(line.LineNumber)
+                ? Loc.S.UnpinLineMenu
+                : Loc.S.PinLineMenu;
+        }
+        else
+        {
+            LogPinMenuItem.Tag = null;
+            LogPinMenuItem.IsEnabled = false;
+            LogPinMenuItem.Header = Loc.S.PinLineMenu;
+        }
+    }
+
+    private void LogPinMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (LogPinMenuItem.Tag is LogSearchResult item)
+        {
+            TogglePinResult(item, switchToPinnedTab: true);
+        }
     }
 
     private void SearchLineNumberBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -990,7 +1065,9 @@ public sealed partial class MainWindow
             _pinnedResults.Clear();
             _pinnedLineNumbers.Clear();
             _pinnedTopIndex = 0;
+            ScheduleLogPinMarkers();
             ScheduleSearchPinMarkers();
+            ScheduleSidePinMarkers();
         }
         else
         {
@@ -1385,6 +1462,29 @@ public sealed partial class MainWindow
         }
     }
 
+    private void ScheduleLogPinMarkers()
+    {
+        if (_logPinMarkersPending)
+        {
+            return;
+        }
+
+        _logPinMarkersPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ApplyLogPinMarkers));
+    }
+
+    private void ApplyLogPinMarkers()
+    {
+        _logPinMarkersPending = false;
+        RenderPinMarkers(
+            LogPinMarkersCanvas,
+            LogLineNumberBox,
+            _logLines.Count,
+            lineInView => _logLines[lineInView].LineNumber,
+            0,
+            _pageLineCount);
+    }
+
     private void ScheduleSearchPinMarkers()
     {
         if (_searchPinMarkersPending)
@@ -1402,7 +1502,8 @@ public sealed partial class MainWindow
         RenderPinMarkers(
             SearchPinMarkersCanvas,
             SearchLineNumberBox,
-            _searchResults,
+            _searchResults.Count,
+            resultIndex => _searchResults[resultIndex].LineNumber,
             _searchTopIndex,
             _searchPageLineCount);
     }
@@ -1427,10 +1528,12 @@ public sealed partial class MainWindow
             return;
         }
 
+        var sideResults = GetActiveSideResults();
         RenderPinMarkers(
             SidePinMarkersCanvas,
             SideLineNumberBox,
-            GetActiveSideResults(),
+            sideResults.Count,
+            sideIndex => sideResults[sideIndex].LineNumber,
             GetActiveSideTopIndex(),
             _sidePageLineCount);
     }
@@ -1438,23 +1541,29 @@ public sealed partial class MainWindow
     private void RenderPinMarkers(
         Canvas canvas,
         TextBox lineNumberBox,
-        IReadOnlyList<LogSearchResult> items,
+        int itemCount,
+        Func<int, long> lineNumberAt,
         int topIndex,
         int pageLineCount)
     {
         canvas.Children.Clear();
-        if (_pinnedLineNumbers.Count == 0 || items.Count == 0 || lineNumberBox.LineCount <= 0)
+        if (_pinnedLineNumbers.Count == 0 || itemCount == 0 || lineNumberBox.LineCount <= 0)
         {
             return;
         }
 
         var accent = (Brush)FindResource("AccentBrush");
         var width = canvas.ActualWidth > 0 ? canvas.ActualWidth : lineNumberBox.ActualWidth;
-        var count = Math.Min(Math.Min(pageLineCount, items.Count - topIndex), lineNumberBox.LineCount);
+        var fallbackHeight = lineNumberBox.FontFamily.LineSpacing * lineNumberBox.FontSize;
+        if (fallbackHeight <= 0)
+        {
+            fallbackHeight = GetSearchContentLineHeight();
+        }
+
+        var count = Math.Min(Math.Min(pageLineCount, itemCount - topIndex), lineNumberBox.LineCount);
         for (var i = 0; i < count; i++)
         {
-            var result = items[topIndex + i];
-            if (!_pinnedLineNumbers.Contains(result.LineNumber))
+            if (!_pinnedLineNumbers.Contains(lineNumberAt(topIndex + i)))
             {
                 continue;
             }
@@ -1471,7 +1580,7 @@ public sealed partial class MainWindow
                 continue;
             }
 
-            var height = rect.Height > 0 ? rect.Height : GetSearchContentLineHeight();
+            var height = rect.Height > 0 ? rect.Height : fallbackHeight;
             if (width > 0)
             {
                 var tint = new Rectangle

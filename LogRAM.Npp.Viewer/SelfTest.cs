@@ -369,6 +369,28 @@ internal static class SelfTest
             Check(Field<LogSession>(viewer, "_current").ActiveSideTab == SidePaneTab.Pinned, "switching to pinned tab works");
             Call(viewer, "SideGrid_CellClick", Field<DataGridView>(viewer, "_sideGrid"), new DataGridViewCellEventArgs(1, 1));
             Check(Field<long>(viewer, "_highlightedSourceLine") == 3, "clicking pinned line jumps and highlights source");
+            // Pinning from the source (top) pane, not only from search results: same shared timeline.
+            var sourceSession = Field<LogSession>(viewer, "_current");
+            var sourceRowForLine2 = (int)(2 - sourceSession.SourceTop);
+            Check(sourceRowForLine2 >= 0, "source line 2 is visible for source-pane pinning");
+            Call(viewer, "HandleSourceCellClick", new DataGridViewCellEventArgs(0, sourceRowForLine2));
+            Check(sourceSession.PinnedCount == 3 && sourceSession.PinnedAt(1).LineNumber == 2 &&
+                  sourceSession.PinnedAt(1).Text.Contains("info"), "clicking a source line number pins that line");
+            Call(viewer, "HandleSourceCellClick", new DataGridViewCellEventArgs(0, sourceRowForLine2));
+            Check(sourceSession.PinnedCount == 2, "clicking a pinned source line number unpins it");
+            typeof(ViewerForm).GetField("_sourceContextRow", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(viewer, sourceRowForLine2);
+            var sourcePinItem = Field<ToolStripMenuItem>(viewer, "_sourcePinMenuItem");
+            Call(viewer, "SourceMenu_Opening", Field<ContextMenuStrip>(viewer, "_sourceMenu"), new System.ComponentModel.CancelEventArgs());
+            Check(sourcePinItem.Enabled && Equals(sourcePinItem.Tag, 2L) && sourcePinItem.Text == Loc.S.PinLineMenu,
+                "source context menu offers to pin the right-clicked line");
+            typeof(ViewerForm).GetField("_sourceContextRow", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(viewer, -1);
+            Call(viewer, "SourcePinMenuItem_Click", sourcePinItem, EventArgs.Empty);
+            Check(sourceSession.PinnedCount == 3 && sourceSession.PinnedAt(1).LineNumber == 2,
+                "source context menu pins the line");
+            Call(viewer, "SourcePinMenuItem_Click", sourcePinItem, EventArgs.Empty);
+            Check(sourceSession.PinnedCount == 2, "source context menu unpins the line again");
             // Verify session switch isolates right pane & find bar
             Call(viewer, "SelectSession", 1);
             Check(resultsSplit.Panel2Collapsed && !Field<LogSession>(viewer, "_current").IsResultFindOpen, "session switch hides right pane and find bar for clean session");
@@ -477,6 +499,16 @@ internal static class SelfTest
                 sshDialog.Close();
                 Check(!browser.IsConnected, "closing SSH dialog disposes unused worker");
             }
+            // Remote source-pane pinning uses the fetched page text; clicking source text does not pin.
+            Pump(paged.FetchSourcePageAsync(1, 100, default));
+            Call(viewer, "JumpSourceToLine", 1L);
+            Check(paged.SourceTop == 1 && paged.PinnedCount == 0, "remote source is back at line 1 before source pinning");
+            Call(viewer, "HandleSourceCellClick", new DataGridViewCellEventArgs(0, 1));
+            Check(paged.PinnedCount == 1 && paged.PinnedAt(0).LineNumber == 2 &&
+                  paged.PinnedAt(0).Text == "ERROR remote", "clicking a remote source line number pins the fetched line");
+            Call(viewer, "HandleSourceCellClick", new DataGridViewCellEventArgs(1, 1));
+            Check(paged.PinnedCount == 1, "clicking remote source text does not pin");
+
             Call(viewer, "CloseSession", 2);
             Check(!remoteWorker.IsConnected, "closing SSH session releases remote worker");
             var message = new Message();

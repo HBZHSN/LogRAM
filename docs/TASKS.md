@@ -322,3 +322,20 @@
 | `python -B scripts/test_ssh_agent.py` | 17 项通过，跳过 1 项 Linux 多进程项。 |
 
 待验证项：真实远程 Linux OpenSSH 主机上的拖动到底部、实体鼠标滚轮与 Notepad++ 便携宿主集成回归本次未执行，后续按 [AC-04](TEST_STYLE.md#ac-04-ssh-远程查看) 复跑。期间工作区并行在途改动（T-013 及原文固定功能）一度处于编译中间状态导致 NPP 项目暂不可编译，待其补齐后全量构建（0 错误、0 警告）与上述 UI/引擎自检已在最终工作区复跑通过。
+
+### T-015
+
+2026-12-11 优化桌面端固定功能：独立 GUI 与 NPP 查看器的原文（顶部日志）行号现在也可点击固定或取消固定，不再仅限于搜索结果区；原文右键菜单提供相同的固定或取消固定入口。原文、搜索结果和右侧栏共用同一份按原始行号升序、跨搜索保留的固定集合，三处行号列同步渲染固定标记（从右侧栏或搜索区取消固定时原文标记同样刷新）。原文入口取当前页实际行文本，因此不要求该行是当前搜索命中；远程文档只允许固定文本已回传的当前页行，避免空快照。 [用户需求](INTAKE.md#2026-12-11-原文行号固定) · [领域规则](DOMAIN.md#规则) · [桌面固定行](impl-spec/001-local-log.md#桌面固定行) · [AC-01](TEST_STYLE.md#ac-01-本地桌面查看)
+
+验证环境为 Windows、.NET SDK `11.0.100-rc.1.26425.128`（目标 `net8.0` / `net8.0-windows`）和本机 Python 工作进程。
+
+| 命令 | 结果 |
+| --- | --- |
+| `dotnet build LogRAM.slnx -c Release -p:Platform=x64 --no-restore` | 6 个项目通过，0 错误、0 警告。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --self-test` | 通过。 |
+| `dotnet LogRAM.Npp.Viewer/bin/Release/net8.0-windows/LogRAM.Npp.Viewer.dll --ui-self-test` | 通过。新增断言：点击原文行号固定或取消固定与搜索区来源合并为同一升序时间线；原文右键菜单生成固定入口并可切换；远程原文行号点击只固定已回传页文本（第 2 行 `ERROR remote`），点击原文文本不固定。 |
+| `LogRAM/bin/x64/Release/net8.0-windows/LogRAM.exe --ssh-ui-self-test <临时目录>` | 通过（退出码 0）。新增断言：原文行号栏为手型光标并显示固定提示；点击原文第 3 行行号将其固定（该行不是当前 `in(404)` 命中）并与搜索区固定行合并升序显示，原文行号列出现固定标记（截图放大核对第 2、3、5 行的标记条与底纹）；再次点击取消固定；原文右键菜单入口可固定或取消固定第 6 行。 |
+| `dotnet LogRAM-cli/bin/Release/net8.0/LogRAM-cli.dll --ssh-self-test`、`dotnet LogRAM-mcp/bin/Release/net8.0/LogRAM-mcp.dll --self-test` | 均通过。 |
+| `python -B scripts/test_ssh_agent.py` | 17 项通过，跳过 1 项 Linux 多进程项。 |
+
+待验证项：实体鼠标在原文行号列上的点击定位（自检以 WPF 的 `TogglePinLogLine` 与 NPP 的 `HandleSourceCellClick` 入口验证切换逻辑，WPF 的行号坐标换算与搜索区共用同一处理）与 NPP 便携宿主集成回归（`scripts/test-npp.ps1`）本次未执行；提交时 T-014 滚动条改动先行落入版本库，本任务在其上叠加，提交后在干净检出上复跑上述自检。

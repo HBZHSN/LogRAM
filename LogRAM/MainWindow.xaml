@@ -356,19 +356,34 @@
                             Visibility="Collapsed"
                             IsHitTestVisible="False"
                             Background="{DynamicResource SelectionBackBrush}" />
-                    <Border Grid.Column="0"
+                    <Border x:Name="LogLineNumberBorder"
+                            Grid.Column="0"
+                            Background="{DynamicResource LineNumberBackBrush}"
                             BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="0,0,1,0">
-                        <TextBox x:Name="LogLineNumberBox" Style="{StaticResource LineNumberBoxStyle}" />
+                            BorderThickness="0,0,1,0"
+                            Cursor="Hand"
+                            ToolTip="点击行号固定或取消固定该行"
+                            MouseLeftButtonDown="LogLineNumberBorder_MouseLeftButtonDown">
+                        <Grid>
+                            <Canvas x:Name="LogPinMarkersCanvas"
+                                    IsHitTestVisible="False"
+                                    ClipToBounds="True" />
+                            <TextBox x:Name="LogLineNumberBox"
+                                     Style="{StaticResource LineNumberBoxStyle}"
+                                     Background="Transparent" />
+                        </Grid>
                     </Border>
                     <local:PagedLogTextBox x:Name="LogContentBox"
                              Grid.Column="1"
                              Style="{StaticResource LogContentBoxStyle}"
                              VerticalScrollBarVisibility="Disabled"
                              HorizontalScrollBarVisibility="Auto"
-                             SizeChanged="LogContentBox_SizeChanged">
+                             SizeChanged="LogContentBox_SizeChanged"
+                             ContextMenuOpening="LogContentBox_ContextMenuOpening">
                         <TextBox.ContextMenu>
                             <ContextMenu>
+                                <MenuItem x:Name="LogPinMenuItem" Header="固定此行" Click="LogPinMenuItem_Click" />
+                                <Separator Background="{DynamicResource BorderBrush}" />
                                 <MenuItem x:Name="LogCopyMenuItem" Header="复制" Command="Copy" />
                                 <MenuItem x:Name="LogSelectAllMenuItem" Header="全选" Command="SelectAll" />
                             </ContextMenu>

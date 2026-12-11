@@ -63,6 +63,9 @@ internal sealed partial class ViewerForm
     private readonly ContextMenuStrip _sideMenu = new();
     private readonly ToolStripMenuItem _sidePinMenuItem = new();
     private readonly ToolStripMenuItem _sideCopyMenuItem = new();
+    private readonly ContextMenuStrip _sourceMenu = new();
+    private readonly ToolStripMenuItem _sourcePinMenuItem = new();
+    private readonly ToolStripMenuItem _sourceCopyMenuItem = new();
 
     private long _highlightedSourceLine = -1;
     private double _resultsSplitRatio = 0.58;
@@ -70,6 +73,7 @@ internal sealed partial class ViewerForm
     private bool _resultFindDirty;
     private int _resultsContextRow = -1;
     private int _sideContextRow = -1;
+    private int _sourceContextRow = -1;
 
     private void InitializeSearchPaneControls()
     {
@@ -104,7 +108,25 @@ internal sealed partial class ViewerForm
         _sideMenu.Items.Add(_sideCopyMenuItem);
         _sideGrid.ContextMenuStrip = _sideMenu;
 
+        _sourceMenu.Items.Add(_sourcePinMenuItem);
+        _sourceMenu.Items.Add(new ToolStripSeparator());
+        _sourceMenu.Items.Add(_sourceCopyMenuItem);
+        _source.ContextMenuStrip = _sourceMenu;
+
         _advanced.Click += async (_, _) => await OpenAdvancedSearchDialogAsync();
+
+        _source.CellClick += (_, e) => HandleSourceCellClick(e);
+        _source.CellMouseEnter += (_, e) => _source.Cursor = e.RowIndex >= 0 && e.ColumnIndex == 0 ? Cursors.Hand : Cursors.Default;
+        _source.CellMouseLeave += (_, _) => _source.Cursor = Cursors.Default;
+        _source.CellFormatting += Source_CellFormatting;
+        _source.CellPainting += Source_CellPainting;
+        _source.CellMouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && e.RowIndex >= 0) _sourceContextRow = e.RowIndex;
+        };
+        _sourceMenu.Opening += SourceMenu_Opening;
+        _sourcePinMenuItem.Click += SourcePinMenuItem_Click;
+        _sourceCopyMenuItem.Click += (_, _) => CopySelectedGridCells(_source);
 
         _results.CellMouseEnter += (_, e) => _results.Cursor = e.RowIndex >= 0 && e.ColumnIndex == 0 ? Cursors.Hand : Cursors.Default;
         _results.CellMouseLeave += (_, _) => _results.Cursor = Cursors.Default;
@@ -212,6 +234,7 @@ internal sealed partial class ViewerForm
         _searchPaneTip.Dispose();
         _resultsMenu.Dispose();
         _sideMenu.Dispose();
+        _sourceMenu.Dispose();
     }
 
     private async Task OpenAdvancedSearchDialogAsync()
@@ -245,6 +268,21 @@ internal sealed partial class ViewerForm
         }
 
         ShowMatch(matchIndex);
+    }
+
+    // 原文区（顶部日志）与搜索结果共用同一固定集合，行号点击只是入口不同；远程行须已回传当前页文本，避免固定空快照。
+    private void HandleSourceCellClick(DataGridViewCellEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex != 0 || _current is null) return;
+        var line = _current.SourceTop + e.RowIndex;
+        if (line < 1 || line > _current.Document.LineCount) return;
+        if (_current.IsRemote && !_current.HasSourcePage(line, 1)) return;
+
+        var pinned = _current.TogglePin(line, _current.GetSourceLineText(line));
+        if (pinned) _current.ActiveSideTab = SidePaneTab.Pinned;
+        UpdateSidePane();
+        _source.Invalidate();
+        _results.Invalidate();
     }
 
     private void JumpSourceToLine(long line)
@@ -485,6 +523,7 @@ internal sealed partial class ViewerForm
         if (_current.ActiveSideTab == SidePaneTab.Pinned)
         {
             _current.ClearPinned();
+            _source.Invalidate();
             _results.Invalidate();
         }
         else
@@ -621,11 +660,30 @@ internal sealed partial class ViewerForm
         {
             _current.TogglePin(item.LineNumber, item.Text);
             UpdateSidePane();
+            _source.Invalidate();
             _results.Invalidate();
             return;
         }
 
         JumpSourceToLine(item.LineNumber);
+    }
+
+    private void Source_CellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
+    {
+        if (_current is null || e.RowIndex < 0 || e.ColumnIndex != 0) return;
+        var line = _current.SourceTop + e.RowIndex;
+        if (_current.IsPinned(line))
+        {
+            e.CellStyle!.ForeColor = _dark ? Color.FromArgb(75, 163, 211) : Color.FromArgb(27, 111, 157);
+        }
+    }
+
+    private void Source_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.ColumnIndex != 0 || e.RowIndex < 0 || _current is null) return;
+        if (!_current.IsPinned(_current.SourceTop + e.RowIndex)) return;
+
+        PaintPinAccentBar(e);
     }
 
     private void Results_CellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
@@ -687,6 +745,32 @@ internal sealed partial class ViewerForm
         e.Handled = true;
     }
 
+    private void SourceMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        var row = _sourceContextRow >= 0 ? _sourceContextRow : (_source.SelectedRows.Count > 0 ? _source.SelectedRows[0].Index : -1);
+        var line = _current is not null && row >= 0 ? _current.SourceTop + row : -1;
+        var valid = _current is not null && line >= 1 && line <= _current.Document.LineCount &&
+            (!_current.IsRemote || _current.HasSourcePage(line, 1));
+        _sourcePinMenuItem.Enabled = valid;
+        _sourcePinMenuItem.Tag = valid ? line : null;
+        _sourcePinMenuItem.Text = valid && _current!.IsPinned(line)
+            ? Loc.S.UnpinLineMenu
+            : Loc.S.PinLineMenu;
+        _sourceCopyMenuItem.Text = Loc.S.MenuCopy;
+        _sourceCopyMenuItem.Enabled = _source.SelectedCells.Count > 0;
+    }
+
+    private void SourcePinMenuItem_Click(object? sender, EventArgs e)
+    {
+        if (_current is null || _sourcePinMenuItem.Tag is not long line || line < 1 || line > _current.Document.LineCount) return;
+        if (_current.IsRemote && !_current.HasSourcePage(line, 1)) return;
+        var pinned = _current.TogglePin(line, _current.GetSourceLineText(line));
+        if (pinned) _current.ActiveSideTab = SidePaneTab.Pinned;
+        UpdateSidePane();
+        _source.Invalidate();
+        _results.Invalidate();
+    }
+
     private void ResultsMenu_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         var row = _resultsContextRow >= 0 ? _resultsContextRow : (_results.SelectedRows.Count > 0 ? _results.SelectedRows[0].Index : -1);
@@ -730,6 +814,7 @@ internal sealed partial class ViewerForm
         var item = GetActiveSideItem(idx);
         _current.TogglePin(item.LineNumber, item.Text);
         UpdateSidePane();
+        _source.Invalidate();
         _results.Invalidate();
     }
 
@@ -747,6 +832,8 @@ internal sealed partial class ViewerForm
         _advanced.ToolTipText = s.AdvancedButtonTip;
         _sideGrid.Columns[0].HeaderText = T("行号", "Line");
         _sideGrid.AccessibleName = T("固定与二次搜索列表", "Pinned and secondary search list");
+        _sourcePinMenuItem.Text = s.PinLineMenu;
+        _sourceCopyMenuItem.Text = s.MenuCopy;
         _sideClearBtn.Text = s.ClearButton;
         _resultFindAll.Text = s.ResultFindAllButton;
         _resultFindInput.AccessibleName = s.ResultFindPlaceholder;
