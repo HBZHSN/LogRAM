@@ -159,7 +159,7 @@ public sealed partial class MainWindow
             SearchPinMarkersCanvas.Children.Clear();
             SidePinMarkersCanvas.Children.Clear();
             SideLineNumberBox.Clear();
-            SideContentBox.Clear();
+            SideContentBox.ShowPage(0, string.Empty);
             UpdateRightPaneLayout();
             UpdateSideScrollAvailability();
             UpdateSideScrollThumb();
@@ -370,7 +370,7 @@ public sealed partial class MainWindow
         _isResultFindOpen = true;
         ResultFindBar.Visibility = Visibility.Visible;
 
-        if (SearchContentBox.SelectionLength > 0 && SearchContentBox.SelectionLength <= 128)
+        if (SearchContentBox.SelectionOutsidePage is null && SearchContentBox.SelectionLength is > 0 and <= 128)
         {
             var selected = SearchContentBox.SelectedText;
             if (!selected.Contains('\n') && !selected.Contains('\r'))
@@ -1100,17 +1100,13 @@ public sealed partial class MainWindow
         SetActiveSideTopIndex((int)Math.Clamp((long)GetActiveSideTopIndex(), 0, maxTopIndex));
     }
 
-    private void RefreshSideTextBoxes()
+    private void RefreshSideTextBoxes(bool preserveSelection = false)
     {
         var list = GetActiveSideResults();
         if (list.Count == 0 || SearchRightPane.Visibility != Visibility.Visible)
         {
-            if (SideContentBox.Text.Length > 0 || SideLineNumberBox.Text.Length > 0)
-            {
-                SideLineNumberBox.Clear();
-                SideContentBox.Clear();
-            }
-
+            SideLineNumberBox.Clear();
+            SideContentBox.ShowPage(0, string.Empty);
             SidePinMarkersCanvas.Children.Clear();
             return;
         }
@@ -1134,7 +1130,7 @@ public sealed partial class MainWindow
         }
 
         SideLineNumberBox.Text = numbers.ToString();
-        SideContentBox.Text = content.ToString();
+        SideContentBox.ShowPage(topIndex, content.ToString(), preserveSelection);
         ScheduleSideHorizontalScrollState();
         ScheduleSidePinMarkers();
     }
@@ -1158,7 +1154,7 @@ public sealed partial class MainWindow
         _sidePageLineCount = newCount;
         UpdateSideScrollAvailability();
         ClampSideTopIndex();
-        RefreshSideTextBoxes();
+        RefreshSideTextBoxes(preserveSelection: true);
         UpdateSideScrollThumb();
     }
 
@@ -1170,7 +1166,7 @@ public sealed partial class MainWindow
 
     private void SideContentBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_isRefreshingLive || SideContentBox.SelectionLength > 0)
+        if (_isRefreshingLive || SideContentBox.HasSelectedText)
         {
             return;
         }
@@ -1217,7 +1213,7 @@ public sealed partial class MainWindow
         if (target != current)
         {
             SetActiveSideTopIndex(target);
-            RefreshSideTextBoxes();
+            RefreshSideTextBoxes(preserveSelection: true);
             UpdateSideScrollThumb();
         }
 
@@ -1299,7 +1295,7 @@ public sealed partial class MainWindow
         }
 
         SetActiveSideTopIndex(target);
-        RefreshSideTextBoxes();
+        RefreshSideTextBoxes(preserveSelection: true);
         UpdateSideScrollThumb();
     }
 

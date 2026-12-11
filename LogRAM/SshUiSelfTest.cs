@@ -42,6 +42,7 @@ internal static class SshUiSelfTest
             await (Task)Call(window, "OpenOrSelectTabAsync", remote.FilePath, remote)!;
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(Get<TextBox>(window, "LogContentBox").Text.Contains("INFO first"), "remote page rendered");
+            await CheckScrollCopyAsync(window, remote);
             await (Task)Call(window, "RefreshRemoteMemoryStatusAsync")!;
             Call(window, "UpdateMemoryStatus");
             Check(remote.MemoryStatus is { ProcessBytes: > 0, AvailableBytes: >= 0 }, "remote memory values are measured");
@@ -52,8 +53,8 @@ internal static class SshUiSelfTest
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(Get<TextBox>(window, "SearchContentBox").Text.Contains("ERROR last"), "remote search results rendered");
             Check(Get<TextBlock>(window, "SearchResultStatusTextBlock").ToolTip?.ToString()?.Contains("10 MiB") == true, "remote result limit is visible");
-            var firstPage = (Task)Call(window, "LoadPageByLineNumberAsync", 1L, true)!;
-            var lastPage = (Task)Call(window, "LoadPageByLineNumberAsync", 4L, true)!;
+            var firstPage = (Task)Call(window, "LoadPageByLineNumberAsync", 1L, true, false)!;
+            var lastPage = (Task)Call(window, "LoadPageByLineNumberAsync", 4L, true, false)!;
             await Task.WhenAll(firstPage, lastPage);
             Check(Get<TextBox>(window, "LogContentBox").Text.StartsWith("中文错误"), "rapid paging discards stale replies");
             Snapshot(window, Path.Combine(outputPath, "ssh-client.png"));
@@ -114,6 +115,11 @@ internal static class SshUiSelfTest
                   Get<TextBlock>(window, "ResultFindCountTextBlock").Text == "1/3" &&
                   Get<TextBox>(window, "SideLineNumberBox").Text == "15\n1505\n2304",
                   "clicking All fetches all remote batches and includes matches from every batch");
+            Call(window, "SetSearchTopIndex", 0L, false);
+            await CheckResultCopyAsync(window, remote, "SearchContentBox", "SearchGrid", "PAGE 0001");
+            Get<TextBox>(window, "ResultFindTextBox").Text = "PAGE 1";
+            await window.CommitSecondarySearchAllAsync();
+            await CheckResultCopyAsync(window, remote, "SideContentBox", "SideResultsGrid", "PAGE 1000");
             window.CloseResultFindBar();
 
             // Verify Requirement 1 (TextBox leading whitespace fix), Requirement 2 (case-insensitive advanced search),
@@ -251,7 +257,7 @@ internal static class SshUiSelfTest
             window.Close();
             window = null;
             Check(!session.IsConnected && !browser.IsConnected, "closing windows releases workers");
-            File.WriteAllText(Path.Combine(outputPath, "result.txt"), "PASS: live path-prefix filtering/cancellation, file selection, local/remote measured memory, remote tabs, scroll-triggered search pages, minimum-width toolbar and worker cleanup.");
+            File.WriteAllText(Path.Combine(outputPath, "result.txt"), "PASS: live path-prefix filtering/cancellation, file selection, local/remote measured memory, remote tabs, selection and copy across scroll pages, scroll-triggered search pages, minimum-width toolbar and worker cleanup.");
             return 0;
         }
         catch (Exception ex)
@@ -264,6 +270,56 @@ internal static class SshUiSelfTest
             dialog?.Close();
             window?.Close();
         }
+    }
+
+    private static async Task CheckScrollCopyAsync(MainWindow window, SshLogDocument document)
+    {
+        var box = Get<PagedLogTextBox>(window, "LogContentBox");
+        var grid = Get<Grid>(window, "MainLogGrid");
+        var expected = "first\nERROR first\nINFO middle\n中文错误\nERROR";
+        box.Select(5, 5);
+        var end = box.GetRectFromCharacterIndex(box.Text.IndexOf("ERROR first", StringComparison.Ordinal) + 5);
+        Set(box, "_dragAnchor", (1L, 5));
+        Set(box, "_dragPosition", new Point(end.X + 0.25, end.Y + end.Height / 2));
+        grid.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+        await WaitUntilAsync(() => box.Text.StartsWith("中文错误"));
+        Check(box.SelectedText == "中文错误\nERROR", "the visible part of a drag keeps its original anchor after scrolling");
+        box.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent });
+
+        grid.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+        await WaitUntilAsync(() => box.Text.StartsWith("PAGE 0002"));
+        await CheckOffscreenCopyAsync(window, document, box, expected);
+
+        await (Task)Call(window, "LoadPageByLineNumberAsync", 4L, true, false)!;
+        var firstLine = box.GetRectFromCharacterIndex(0);
+        Set(box, "_dragAnchor", (5L, 5));
+        Set(box, "_dragPosition", new Point(end.X + 0.25, firstLine.Y + firstLine.Height / 2));
+        grid.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+        await WaitUntilAsync(() => box.Text.StartsWith("INFO first"));
+        Check(box.SelectedText == expected, "scrolling up while dragging preserves the original end of the selection");
+        await (Task)Call(window, "LoadPageByLineNumberAsync", 1L, true, false)!;
+    }
+
+    private static async Task CheckResultCopyAsync(MainWindow window, SshLogDocument document, string boxName, string gridName, string expected)
+    {
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        var box = Get<PagedLogTextBox>(window, boxName);
+        var grid = Get<Grid>(window, gridName);
+        Check(box.Text.StartsWith(expected), $"{boxName} shows the first result");
+        box.Select(0, expected.Length);
+        grid.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -1200) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+        await CheckOffscreenCopyAsync(window, document, box, expected);
+    }
+
+    private static async Task CheckOffscreenCopyAsync(MainWindow window, SshLogDocument document, PagedLogTextBox box, string expected)
+    {
+        Check(box.SelectionLength == 0 && box.SelectionOutsidePage is not null && ApplicationCommands.Copy.CanExecute(null, box),
+            "the Copy command stays available with the entire range scrolled out of view");
+        var copy = box.ContextMenu.Items.OfType<MenuItem>().Single(item => item.Command == ApplicationCommands.Copy);
+        Check(copy.CommandTarget == box, "the context menu targets the log view with the offscreen selection");
+        var copiedText = await (Task<string?>)Call(window, "ReadLogSelectionAsync", box, box.SelectionOutsidePage!.Value, document, 0)!;
+        Check(copiedText == expected, "copy reads the exact original range, including lines outside the viewport");
     }
 
     private static Task<SshSession> StartWorkerAsync()

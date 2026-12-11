@@ -219,6 +219,7 @@ public sealed partial class MainWindow : Window
         _persistSettings = persistSettings;
         _settings = persistSettings ? AppSettings.Load() : new AppSettings();
         InitializeComponent();
+        InitializeLogCopy();
 
         DocumentTabsListBox.ItemsSource = _tabs;
         EncodingComboBox.SelectedIndex = 0;
@@ -1372,7 +1373,7 @@ public sealed partial class MainWindow : Window
         _searchPageLineCount = newCount;
         UpdateSearchScrollAvailability();
         ClampSearchTopIndex();
-        RefreshSearchTextBoxes();
+        RefreshSearchTextBoxes(preserveSelection: true);
         UpdateSearchScrollThumb();
     }
 
@@ -1389,7 +1390,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (SearchContentBox.SelectionLength > 0)
+        if (SearchContentBox.HasSelectedText)
         {
             return;
         }
@@ -1658,7 +1659,7 @@ public sealed partial class MainWindow : Window
 
         if (_document is not null && !_isOpening)
         {
-            ReloadCurrentPage();
+            ReloadCurrentPage(preserveSelection: true);
         }
         else
         {
@@ -1781,7 +1782,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ReloadCurrentPage()
+    private void ReloadCurrentPage(bool preserveSelection = false)
     {
         if (_document is null)
         {
@@ -1790,7 +1791,7 @@ public sealed partial class MainWindow : Window
 
         var maxStartLine = Math.Max(1, _document.LineCount - _pageLineCount + 1);
         var targetLineNumber = Math.Clamp(_currentLineNumber, 1, maxStartLine);
-        _ = LoadPageByLineNumberAsync(targetLineNumber, updateScrollBar: true);
+        _ = LoadPageByLineNumberAsync(targetLineNumber, updateScrollBar: true, preserveSelection);
     }
 
     private void MainLogGrid_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -2290,7 +2291,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task LoadPageByLineNumberAsync(long startLineNumber, bool updateScrollBar)
+    private async Task LoadPageByLineNumberAsync(long startLineNumber, bool updateScrollBar, bool preserveSelection = false)
     {
         var document = _document;
         if (document is null)
@@ -2313,7 +2314,7 @@ public sealed partial class MainWindow : Window
             _currentLineNumber = page.Lines.Count > 0 ? page.Lines[0].LineNumber : 1;
             _nextOffset = page.NextOffset;
 
-            RefreshLogTextBoxes();
+            RefreshLogTextBoxes(preserveSelection);
             if (updateScrollBar)
             {
                 SetScrollBarValue(_currentLineNumber);
@@ -2506,7 +2507,7 @@ public sealed partial class MainWindow : Window
             if ((added.Count > 0 || refreshedExisting || removed) && isActive)
             {
                 _searchTopIndex = searchTopIndex;
-                RefreshSearchTextBoxes();
+                RefreshSearchTextBoxes(preserveSelection: !followWhenAtEnd);
                 UpdateSearchScrollAvailability();
                 UpdateSearchScrollThumb();
                 SearchResultStatusTextBlock.Text = FormatSearchResultCount(searchResults.Count);
@@ -2642,7 +2643,7 @@ public sealed partial class MainWindow : Window
         _selectedSearchResultIndex = -1;
     }
 
-    private void RefreshLogTextBoxes()
+    private void RefreshLogTextBoxes(bool preserveSelection = false)
     {
         var numbers = new StringBuilder();
         var content = new StringBuilder();
@@ -2659,21 +2660,17 @@ public sealed partial class MainWindow : Window
         }
 
         LogLineNumberBox.Text = numbers.ToString();
-        LogContentBox.Text = content.ToString();
+        LogContentBox.ShowPage(_currentLineNumber, content.ToString(), preserveSelection);
         UpdateLogHighlight();
         ScheduleLogHorizontalScrollState();
     }
 
-    private void RefreshSearchTextBoxes()
+    private void RefreshSearchTextBoxes(bool preserveSelection = false)
     {
         if (_searchResults.Count == 0)
         {
-            if (SearchContentBox.Text.Length > 0)
-            {
-                SearchLineNumberBox.Clear();
-                SearchContentBox.Clear();
-            }
-
+            SearchLineNumberBox.Clear();
+            SearchContentBox.ShowPage(0, string.Empty);
             return;
         }
 
@@ -2696,7 +2693,7 @@ public sealed partial class MainWindow : Window
         }
 
         SearchLineNumberBox.Text = numbers.ToString();
-        SearchContentBox.Text = content.ToString();
+        SearchContentBox.ShowPage(_searchTopIndex, content.ToString(), preserveSelection);
         ScheduleSearchPinMarkers();
         ScheduleSearchFindHighlight();
         ScheduleSearchHorizontalScrollState();
@@ -2743,7 +2740,7 @@ public sealed partial class MainWindow : Window
     {
         _searchTopIndex = 0;
         SearchLineNumberBox.Clear();
-        SearchContentBox.Clear();
+        SearchContentBox.ShowPage(0, string.Empty);
         SearchPinMarkersCanvas.Children.Clear();
         SearchFindHighlightBar.Visibility = Visibility.Collapsed;
         UpdateSearchScrollAvailability();
@@ -2937,7 +2934,7 @@ public sealed partial class MainWindow : Window
             ? 0
             : (long)Math.Round(thumbTop / maxThumbTop * maxValue);
 
-        _ = LoadPageByLineNumberAsync(lineOffset + 1, updateScrollBar: true);
+        _ = LoadPageByLineNumberAsync(lineOffset + 1, updateScrollBar: true, preserveSelection: true);
     }
 
     private void ScrollLogByLines(long lineDelta)
@@ -2954,7 +2951,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        _ = LoadPageByLineNumberAsync(targetLineNumber, updateScrollBar: true);
+        _ = LoadPageByLineNumberAsync(targetLineNumber, updateScrollBar: true, preserveSelection: true);
     }
 
     private double GetLogScrollThumbHeight()
@@ -2991,7 +2988,7 @@ public sealed partial class MainWindow : Window
         if (target != _searchTopIndex)
         {
             _searchTopIndex = target;
-            RefreshSearchTextBoxes();
+            RefreshSearchTextBoxes(preserveSelection: true);
             UpdateSearchScrollThumb();
         }
 

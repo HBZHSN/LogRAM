@@ -116,6 +116,8 @@ public sealed class LocalizedStrings
 
     public string OpenFailedTitle => T("打开失败", "Open failed");
     public string ReadFailedTitle => T("读取失败", "Read failed");
+    public string CopyFailedTitle => T("复制失败", "Copy failed");
+    public string CopyLogChanged => T("日志已变化，请重新选择内容。", "The log changed. Select the text again.");
     public string SearchFailedTitle => T("搜索失败", "Search failed");
     public string CannotSearchTitle => T("无法搜索", "Cannot search");
     public string CannotJumpTitle => T("无法跳转", "Cannot jump");

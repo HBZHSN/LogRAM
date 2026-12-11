@@ -3,6 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:local="clr-namespace:LogRAM"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="LogRAM"
@@ -352,7 +353,7 @@
                             BorderThickness="0,0,1,0">
                         <TextBox x:Name="LogLineNumberBox" Style="{StaticResource LineNumberBoxStyle}" />
                     </Border>
-                    <TextBox x:Name="LogContentBox"
+                    <local:PagedLogTextBox x:Name="LogContentBox"
                              Grid.Column="1"
                              Style="{StaticResource LogContentBoxStyle}"
                              VerticalScrollBarVisibility="Disabled"
@@ -364,7 +365,7 @@
                                 <MenuItem x:Name="LogSelectAllMenuItem" Header="全选" Command="SelectAll" />
                             </ContextMenu>
                         </TextBox.ContextMenu>
-                    </TextBox>
+                    </local:PagedLogTextBox>
                 </Grid>
 
                 <Border x:Name="LogScrollTrack"
@@ -644,7 +645,7 @@
                                                  Foreground="{DynamicResource WarningBrush}" />
                                     </Grid>
                                 </Border>
-                                <TextBox x:Name="SearchContentBox"
+                                <local:PagedLogTextBox x:Name="SearchContentBox"
                                          Grid.Column="1"
                                          Style="{StaticResource LogContentBoxStyle}"
                                          VerticalScrollBarVisibility="Disabled"
@@ -660,7 +661,7 @@
                                             <MenuItem x:Name="SearchSelectAllMenuItem" Header="全选" Command="SelectAll" />
                                         </ContextMenu>
                                     </TextBox.ContextMenu>
-                                </TextBox>
+                                </local:PagedLogTextBox>
                             </Grid>
 
                             <Border x:Name="SearchScrollTrack"
@@ -849,7 +850,7 @@
                                                      Foreground="{DynamicResource AccentBrush}" />
                                         </Grid>
                                     </Border>
-                                    <TextBox x:Name="SideContentBox"
+                                    <local:PagedLogTextBox x:Name="SideContentBox"
                                              Grid.Column="1"
                                              Style="{StaticResource LogContentBoxStyle}"
                                              VerticalScrollBarVisibility="Disabled"
@@ -865,7 +866,7 @@
                                                 <MenuItem x:Name="SideSelectAllMenuItem" Header="全选" Command="SelectAll" />
                                             </ContextMenu>
                                         </TextBox.ContextMenu>
-                                    </TextBox>
+                                    </local:PagedLogTextBox>
                                 </Grid>
 
                                 <Border x:Name="SideScrollTrack"
