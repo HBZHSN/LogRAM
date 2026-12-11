@@ -8,6 +8,11 @@
 #include <set>
 #include "LogOpenRouter.h"
 
+// 产品版本号由 CMake 从仓库根 Directory.Build.props（唯一版本源）注入，勿在此写死。
+#ifndef LOGRAM_VERSION
+#define LOGRAM_VERSION L"unknown"
+#endif
+
 // ABI and message values: Notepad++ PluginInterface.h and Notepad_plus_msgs.h.
 // https://github.com/notepad-plus-plus/notepad-plus-plus/tree/master/PowerEditor/src
 struct NppData { HWND npp, mainView, secondView; };
@@ -376,7 +381,7 @@ static LRESULT CALLBACK HostProc(HWND window, UINT message, WPARAM wparam, LPARA
 static void CloseLogs() { if (input) Send(L"closeall"); }
 static void Restart() { Stop(); if (panel && !Start()) ReturnToEditor(); }
 static void About() {
-    MessageBoxW(npp.npp, L"LogRAM 1.4.0 — Notepad++ plugin\n\nRead-only large-log viewer, SIMD/multicore search, and SSH remote Linux log browsing.\n"
+    MessageBoxW(npp.npp, L"LogRAM " LOGRAM_VERSION L" — Notepad++ plugin\n\nRead-only large-log viewer, SIMD/multicore search, and SSH remote Linux log browsing.\n"
         L".log files automatically open in LogRAM without loading their content into the NPP editor.\nThe current saved file command reads the disk file, not unsaved edits.\n\n"
         L"Ctrl+F: Search   Ctrl+G: Go to line   F3 / Shift+F3: Results\nUTF-8 / GBK; in(error,warning);notin(retry); SSH remote logs", L"LogRAM", MB_OK | MB_ICONINFORMATION);
 }

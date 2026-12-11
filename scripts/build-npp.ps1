@@ -7,7 +7,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $repo "LogRAM.Npp\bin\native-$Architecture"
 $variant = if ($FrameworkDependent) { '-fd' } else { '' }
 $package = Join-Path $repo "LogRAM.Npp\bin\package-$Architecture$variant\LogRAM.Npp"
-$version = ([xml](Get-Content -LiteralPath (Join-Path $repo 'LogRAM.Npp.Viewer\LogRAM.Npp.Viewer.csproj') -Raw)).Project.PropertyGroup.Version
+$propsText = [IO.File]::ReadAllText((Join-Path $repo 'Directory.Build.props'))
+if ($propsText -match '<Version>([\d.]+)</Version>') { $version = $matches[1] } else { throw '未在 Directory.Build.props 中找到 <Version>。' }
 $rid = "win-$Architecture"
 New-Item -ItemType Directory -Force -Path $package | Out-Null
 # CMake 3.29 knows VS 2022; a recent CMake also supports VS 2026. MinGW is sufficient for x64.

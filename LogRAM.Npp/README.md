@@ -79,7 +79,7 @@ NPP 恢复的未保存日志快照继续保留在普通编辑区；不会用磁�
 .\scripts\install-npp.ps1 -NotepadDirectory 'C:\Program Files\Notepad++'
 ```
 
-输出 `LogRAM.Npp/bin/package-x64/LogRAM.Npp-1.5.0-x64.zip`。
+输出 `LogRAM.Npp/bin/package-x64/LogRAM.Npp-<version>-x64.zip`（`<version>` 取自仓库根 `Directory.Build.props`）。
 `-Architecture x86` / `arm64` 使用对应的 Visual Studio 编译工具和 .NET 运行时。
 `-FrameworkDependent` 输出到独立的 `package-x64-fd` 目录，不包含运行时，需要目标机器安装对应架构的 .NET 8 Desktop Runtime。
 

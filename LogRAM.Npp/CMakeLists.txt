@@ -1,9 +1,26 @@
 cmake_minimum_required(VERSION 3.20)
 project(LogRAMNpp LANGUAGES CXX RC)
+
+# 产品版本号唯一来源：仓库根 Directory.Build.props（与 .NET 程序集共用）。
+# 可用 -DLOGRAM_VERSION=x.y.z 覆盖（如一次性构建），否则从该文件读取。
+if(NOT LOGRAM_VERSION)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../Directory.Build.props" _logram_props)
+    string(REGEX MATCH "<Version>([0-9]+\\.[0-9]+\\.[0-9]+)</Version>" _logram_match "${_logram_props}")
+    if(NOT CMAKE_MATCH_1)
+        message(FATAL_ERROR "未在 ../Directory.Build.props 中找到 <Version>，无法生成版本资源。")
+    endif()
+    set(LOGRAM_VERSION "${CMAKE_MATCH_1}")
+endif()
+string(REPLACE "." "," LOGRAM_VERSION_COMMA "${LOGRAM_VERSION}")
+set(LOGRAM_VERSION_COMMA "${LOGRAM_VERSION_COMMA},0")
+# 由模板生成版本资源，模板中不写死版本号。
+configure_file(Version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/Version.rc" @ONLY)
+
 add_executable(LogRAMNppRouterTest LogOpenRouterTest.cpp LogOpenRouter.cpp)
 target_compile_features(LogRAMNppRouterTest PRIVATE cxx_std_17)
 target_compile_definitions(LogRAMNppRouterTest PRIVATE UNICODE _UNICODE)
-add_library(LogRAMNpp SHARED Plugin.cpp LogOpenRouter.cpp Version.rc LogRAM.Npp.def)
+add_library(LogRAMNpp SHARED Plugin.cpp LogOpenRouter.cpp "${CMAKE_CURRENT_BINARY_DIR}/Version.rc" LogRAM.Npp.def)
+target_compile_definitions(LogRAMNpp PRIVATE "LOGRAM_VERSION=L\"${LOGRAM_VERSION}\"")
 set_target_properties(LogRAMNpp PROPERTIES OUTPUT_NAME "LogRAM.Npp" PREFIX "")
 target_compile_features(LogRAMNpp PRIVATE cxx_std_17)
 target_compile_definitions(LogRAMNpp PRIVATE UNICODE _UNICODE)
